@@ -1,5 +1,6 @@
 import 'package:finamp/models/jellyfin_models.dart';
 import 'package:finamp/services/current_track_metadata_provider.dart';
+import 'package:finamp/services/downloads_service.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/jellyfin_api_helper.dart';
@@ -37,9 +38,14 @@ final waveformPluginProvider = FutureProvider<bool>((ref) async {
       .timeout(WaveformFetch.timeout, onTimeout: () => false);
 });
 
-/// The waveform of a track from the server's Waveform plugin, or null if there is none.
+/// The waveform of a track, stored with its download or from the server's Waveform plugin, or null if there is none.
 final waveformProvider = FutureProvider.autoDispose.family<List<double>?, BaseItemId>((ref, itemId) async {
   try {
+    // A downloaded track's waveform is stored with it, which also saves a request when online.
+    final downloaded = GetIt.instance<DownloadsService>().getWaveformDownload(itemId: itemId)?.samples;
+    if ((downloaded?.length ?? 0) > 1) {
+      return downloaded;
+    }
     if (ref.watch(finampSettingsProvider.isOffline)) {
       return null;
     }
