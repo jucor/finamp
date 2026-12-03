@@ -37,6 +37,17 @@ final waveformPluginProvider = FutureProvider<bool>((ref) async {
   return ref.watch(serverInfo.selectAsync((info) => info?.supportedFeatures.contains(ServerFeature.waveform) ?? false));
 });
 
+/// Waits for the server info that tells whether the current server has the Waveform plugin while it is asked again:
+/// meanwhile, waveformPluginProvider keeps its last answer.
+Future<void> waitForWaveformPluginAnswer(ProviderContainer container) async {
+  // Under the server's public address, where the plugin is asked about.
+  final address = container.read(FinampUserHelper.finampCurrentUserProvider)?.publicAddress;
+  final server = address == null ? null : Uri.tryParse(address);
+  if (server != null && container.exists(serverInfoProvider(server))) {
+    await container.read(serverInfoProvider(server).future);
+  }
+}
+
 /// The waveform of a track, stored with its download or from the server's Waveform plugin, or null if there is none.
 final waveformProvider = FutureProvider.autoDispose.family<List<double>?, BaseItemId>((ref, itemId) async {
   try {
