@@ -9,10 +9,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
 
 import '../../services/music_player_background_task.dart';
+import 'progress_waveform.dart';
 
 typedef DragCallback = void Function(double? value);
 
-class ProgressSlider extends StatefulWidget {
+class ProgressSlider extends ConsumerStatefulWidget {
   const ProgressSlider({
     super.key,
     this.allowSeeking = true,
@@ -27,12 +28,14 @@ class ProgressSlider extends StatefulWidget {
   final bool showPlaceholder;
 
   @override
-  State<ProgressSlider> createState() => _ProgressSliderState();
+  ConsumerState<ProgressSlider> createState() => _ProgressSliderState();
 }
 
-class _ProgressSliderState extends State<ProgressSlider> {
+class _ProgressSliderState extends ConsumerState<ProgressSlider> {
   /// Value used to hold the slider's value when dragging.
   double? _dragValue;
+
+  bool _showsWaveform = false;
 
   @override
   void didChangeDependencies() {
@@ -41,6 +44,12 @@ class _ProgressSliderState extends State<ProgressSlider> {
 
   @override
   Widget build(BuildContext context) {
+    final waveform = ref.watch(currentTrackWaveformProvider);
+    if ((waveform != null) != _showsWaveform) {
+      // The slider moves to another place in the tree, which ends a drag without calling onChangeEnd.
+      _showsWaveform = waveform != null;
+      _dragValue = null;
+    }
     // The slider always needs to be LTR, so we use Directionality to save
     // putting TextDirection.ltr all over the place
     return LayoutBuilder(
@@ -84,6 +93,36 @@ class _ProgressSliderState extends State<ProgressSlider> {
                           )
                         : const SizedBox.shrink();
                   } else if (snapshot.hasData) {
+                    final position = _dragValue == null
+                        ? snapshot.data!.position
+                        : Duration(microseconds: _dragValue!.toInt());
+                    final itemDuration = snapshot.data!.mediaItem?.duration;
+                    final slider = _PlaybackProgressSlider(
+                      allowSeeking: widget.allowSeeking,
+                      playbackState: snapshot.data!.playbackState,
+                      position: snapshot.data!.position,
+                      mediaItem: snapshot.data!.mediaItem,
+                      hideTrack: waveform != null,
+                      onDrag: (value) => setState(() {
+                        _dragValue = value;
+                      }),
+                    );
+                    if (waveform != null) {
+                      final waveformSlider = WaveformSlider(
+                        samples: waveform.samples,
+                        progress: (itemDuration?.inMicroseconds ?? 0) > 0
+                            ? position.inMicroseconds / itemDuration!.inMicroseconds
+                            : 0,
+                        slider: slider,
+                      );
+                      return widget.showDuration
+                          ? _ProgressSliderDuration(
+                              position: position,
+                              itemDuration: itemDuration,
+                              waveform: waveformSlider,
+                            )
+                          : waveformSlider;
+                    }
                     return Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -92,25 +131,12 @@ class _ProgressSliderState extends State<ProgressSlider> {
                           child: Stack(
                             children: [
                               // Slider displaying playback progress.
-                              _PlaybackProgressSlider(
-                                allowSeeking: widget.allowSeeking,
-                                playbackState: snapshot.data!.playbackState,
-                                position: snapshot.data!.position,
-                                mediaItem: snapshot.data!.mediaItem,
-                                onDrag: (value) => setState(() {
-                                  _dragValue = value;
-                                }),
-                              ),
+                              slider,
                             ],
                           ),
                         ),
                         if (widget.showDuration)
-                          _ProgressSliderDuration(
-                            position: _dragValue == null
-                                ? snapshot.data!.position
-                                : Duration(microseconds: _dragValue!.toInt()),
-                            itemDuration: snapshot.data!.mediaItem?.duration,
-                          ),
+                          _ProgressSliderDuration(position: position, itemDuration: itemDuration),
                       ],
                     );
                   } else {
@@ -129,45 +155,53 @@ class _ProgressSliderState extends State<ProgressSlider> {
 }
 
 class _ProgressSliderDuration extends StatelessWidget {
-  const _ProgressSliderDuration({required this.position, this.itemDuration});
+  const _ProgressSliderDuration({required this.position, this.itemDuration, this.waveform});
 
   final Duration position;
   final Duration? itemDuration;
+
+  /// Shown between the two times, which then sit on either side of it instead of below the slider.
+  final Widget? waveform;
 
   @override
   Widget build(BuildContext context) {
     final showRemaining = Platform.isIOS || Platform.isMacOS;
     final currentPosition = Duration(seconds: (position.inMilliseconds / 1000).round());
     final roundedDuration = Duration(seconds: ((itemDuration?.inMilliseconds ?? 0) / 1000).round());
+    // Times in a fixed format keep the waveform between them from changing width during playback.
+    final showHours = waveform != null && roundedDuration.inHours >= 1;
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
+      height: 0.5, // reduce line height
+      fontFeatures: const [
+        // fixed-width digits
+        FontFeature.tabularFigures(),
+      ],
+    );
+    final elapsed = Text(printDuration(currentPosition, showHours: showHours), style: style);
+    final total = Text(
+      printDuration(
+        // display remaining time if on iOS or macOS
+        showRemaining ? (roundedDuration - currentPosition) : roundedDuration,
+        isRemaining: showRemaining,
+        showHours: showHours,
+      ),
+      style: style,
+    );
+    if (waveform != null) {
+      return Row(
+        children: [
+          elapsed,
+          const SizedBox(width: ProgressWaveform.timeGap),
+          Expanded(child: waveform!),
+          const SizedBox(width: ProgressWaveform.timeGap),
+          total,
+        ],
+      );
+    }
     return Row(
       mainAxisSize: MainAxisSize.max,
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          printDuration(currentPosition),
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            height: 0.5, // reduce line height
-            fontFeatures: const [
-              // fixed-width digits
-              FontFeature.tabularFigures(),
-            ],
-          ),
-        ),
-        Text(
-          printDuration(
-            // display remaining time if on iOS or macOS
-            showRemaining ? (roundedDuration - currentPosition) : roundedDuration,
-            isRemaining: showRemaining,
-          ),
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            height: 0.5, // reduce line height
-            fontFeatures: const [
-              // fixed-width digits
-              FontFeature.tabularFigures(),
-            ],
-          ),
-        ),
-      ],
+      children: [elapsed, total],
     );
   }
 }
@@ -179,6 +213,7 @@ class _PlaybackProgressSlider extends ConsumerStatefulWidget {
     required this.playbackState,
     required this.position,
     required this.onDrag,
+    this.hideTrack = false,
   });
 
   final bool allowSeeking;
@@ -186,6 +221,9 @@ class _PlaybackProgressSlider extends ConsumerStatefulWidget {
   final PlaybackState playbackState;
   final Duration position;
   final DragCallback onDrag; // should probably be nullable but its never null
+
+  /// Makes the track and thumb invisible, for a waveform drawn behind the slider.
+  final bool hideTrack;
 
   @override
   ConsumerState<_PlaybackProgressSlider> createState() => __PlaybackProgressSliderState();
@@ -199,27 +237,35 @@ class __PlaybackProgressSliderState extends ConsumerState<_PlaybackProgressSlide
 
   @override
   Widget build(BuildContext context) {
+    final sliderTheme = widget.allowSeeking
+        // ? _sliderThemeData.copyWith(
+        ? SliderTheme.of(context).copyWith(
+            inactiveTrackColor: IconTheme.of(context).color!.withValues(alpha: 0.35),
+            secondaryActiveTrackColor: IconTheme.of(context).color!.withValues(alpha: 0.6),
+            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+          )
+        // )
+        // : _sliderThemeData.copyWith(
+        : SliderTheme.of(context).copyWith(
+            inactiveTrackColor: IconTheme.of(context).color!.withValues(alpha: 0.35),
+            secondaryActiveTrackColor: IconTheme.of(context).color!.withValues(alpha: 0.6),
+            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 0.1),
+            // gets rid of both horizontal and vertical padding
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 0.1),
+            trackShape: const RectangularSliderTrackShape(),
+            // rectangular shape is thinner than round
+            trackHeight: 4.0,
+          );
     return SliderTheme(
-      data: widget.allowSeeking
-          // ? _sliderThemeData.copyWith(
-          ? SliderTheme.of(context).copyWith(
-              inactiveTrackColor: IconTheme.of(context).color!.withValues(alpha: 0.35),
-              secondaryActiveTrackColor: IconTheme.of(context).color!.withValues(alpha: 0.6),
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+      data: widget.hideTrack
+          ? sliderTheme.copyWith(
+              activeTrackColor: Colors.transparent,
+              inactiveTrackColor: Colors.transparent,
+              secondaryActiveTrackColor: Colors.transparent,
+              thumbShape: HiddenThumbComponentShape(),
+              overlayShape: SliderComponentShape.noOverlay,
             )
-          // )
-          // : _sliderThemeData.copyWith(
-          : SliderTheme.of(context).copyWith(
-              inactiveTrackColor: IconTheme.of(context).color!.withValues(alpha: 0.35),
-              secondaryActiveTrackColor: IconTheme.of(context).color!.withValues(alpha: 0.6),
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 0.1),
-              // gets rid of both horizontal and vertical padding
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 0.1),
-              trackShape: const RectangularSliderTrackShape(),
-              // rectangular shape is thinner than round
-              trackHeight: 4.0,
-            ),
-      // ),
+          : sliderTheme,
       child: Slider(
         min: 0.0,
         max: widget.mediaItem?.duration == null
