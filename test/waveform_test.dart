@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:chopper/chopper.dart';
+import 'package:finamp/components/PlayerScreen/progress_waveform.dart';
 import 'package:finamp/models/finamp_models.dart';
 import 'package:finamp/models/jellyfin_models.dart';
 import 'package:finamp/services/current_track_metadata_provider.dart';
@@ -15,6 +18,7 @@ import 'package:finamp/services/playon_service.dart';
 import 'package:finamp/services/queue_service.dart';
 import 'package:finamp/services/server_info_provider.dart';
 import 'package:finamp/services/waveform_provider.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -621,5 +625,305 @@ void main() {
     container.read(queueInfo.notifier).state = queue.info;
     await pumpEventQueue();
     expect(requested(), ['playing-now', 'next-1', 'next-2', 'played-next']);
+  });
+
+  group('waveformHeight', () {
+    // The spec's bands of height for each loudness below the track's reference, and the middle of each, aimed at.
+    for (final (double decibels, double low, double high, double middle) in [
+      (0, 1, 1, 1),
+      (3, 0.65, 0.85, 0.75),
+      (6, 0.45, 0.70, 0.575),
+      (10, 0.25, 0.50, 0.375),
+      (15, 0.10, 0.30, 0.20),
+      (20, 0, 0.15, 0.075),
+      (30, 0, 0, 0),
+    ]) {
+      test('is ${middle.toStringAsFixed(3)}, the middle of its band, $decibels dB below the reference', () {
+        expect(waveformHeight(decibels), allOf(closeTo(middle, 1e-9), inInclusiveRange(low, high)));
+      });
+    }
+
+    test('is full height above the reference, and flat 30 dB or more below it', () {
+      expect(waveformHeight(-4.5), 1);
+      expect(waveformHeight(47.5), 0);
+      expect(waveformHeight(double.infinity), 0);
+    });
+
+    test('falls continuously, never rises, and falls less and less steeply below the reference', () {
+      // Every 0.01 dB, from 5 dB above the reference.
+      final heights = [for (var i = -500; i <= 4000; i++) waveformHeight(i / 100)];
+      for (var i = 1; i < heights.length; i++) {
+        expect(heights[i], inInclusiveRange(0, heights[i - 1]));
+        expect(heights[i - 1] - heights[i], lessThan(0.001), reason: 'no jump');
+        if (i >= 502) {
+          // Convex from the reference down: each step down no larger than the one before.
+          expect(heights[i - 1] - heights[i], lessThanOrEqualTo(heights[i - 2] - heights[i - 1] + 1e-12));
+        }
+      }
+    });
+  });
+
+  group('waveformHeights', () {
+    test('combines the samples of each point by averaging their power', () {
+      // The reference is the loudness of the first three points; the last one averages -14 and -24 LUFS in power.
+      final heights = waveformHeights([-8.0, -8.0, -8.0, -8.0, -8.0, -8.0, -14.0, -24.0], 4);
+
+      expect(heights, hasLength(4));
+      expect(heights.take(3), [1, 1, 1]);
+      final average = 10 * log(((pow(10, -1.4) + pow(10, -2.4)) / 2)) / ln10;
+      expect(heights[3], closeTo(waveformHeight(-8 - average), 1e-9));
+      // Neither the mean of the decibels nor the loudest sample.
+      expect(heights[3], isNot(closeTo(waveformHeight(11), 0.01)));
+      expect(heights[3], isNot(closeTo(waveformHeight(6), 0.01)));
+    });
+
+    test('puts every sample in a point when they do not divide evenly', () {
+      // Points of 2, 2 and 3 samples.
+      final heights = waveformHeights([-9.0, -9.0, -9.0, -9.0, -19.0, -19.0, -29.0], 3);
+
+      final last = 10 * log((2 * pow(10, -1.9) + pow(10, -2.9)) / 3) / ln10;
+      expect(heights, hasLength(3));
+      expect(heights[0], 1);
+      expect(heights[1], 1);
+      expect(heights[2], closeTo(waveformHeight(-9 - last), 1e-9));
+    });
+
+    test('works out the heights of a track once for each number of points', () {
+      final loudness = [-12.5, -30.0, -18.25, -9.75, -22.0];
+
+      final heights = waveformHeights(loudness, 4);
+
+      // The painter is made anew at every position update, with the same loudness.
+      expect(waveformHeights(loudness, 4), same(heights));
+      expect(waveformHeights(loudness, 3), hasLength(3));
+      expect(waveformHeights(List.of(loudness), 4), heights);
+    });
+
+    test('keeps every sample when there are fewer than asked for', () {
+      expect(waveformHeights([-9.0, -19.0], 10), hasLength(2));
+    });
+  });
+
+  // Acceptance tests, on the loudness that ffmpeg's ebur128 filter measures, as the server does, in pink noise at set
+  // levels, measured as in a 300 px waveform. test/waveform_loudness_fixtures.json holds the series, in the server's
+  // form: value k is the filter's M at (k + 3) x 0.1 s, one decimal, -70 for silence and below; the first value and
+  // the last ones, past whole windows, are those of the nearest whole window. Each fixture is segments of pink noise,
+  // the i-th at a level of L dB, and of silence, then 48 kHz stereo in 32-bit float WAV, so that nothing clips:
+  //   anoisesrc=d=10:c=pink:r=48000:a=0.25:s=<1000 + i>,volume=<L + 12.65>dB[si];
+  //   anullsrc=r=48000:cl=mono,atrim=duration=5[si]; [s0]...[sn]concat=n=<n + 1>:v=0:a=1,aformat=channel_layouts=stereo
+  //   ffmpeg -i <wav> -af ebur128=framelog=info -f null -
+  // +12.65 dB brings the noise to the reference level, -14 LUFS. 'pulsing' adds tremolo=f=2:d=0.8 after the concat.
+  group('a waveform drawn from the loudness', () {
+    final fixtures =
+        (jsonDecode(File('test/waveform_loudness_fixtures.json').readAsStringSync()) as Map<String, dynamic>).map(
+          (name, samples) =>
+              MapEntry(name, [for (final sample in samples as List<dynamic>) (sample as num).toDouble()]),
+        );
+    final count = (300 / ProgressWaveform.pointSpacing).floor() + 1;
+
+    /// The heights of the points drawn from [samples] in a 300 px waveform, between [from] and [to] seconds, leaving out
+    /// the loudness window around each change of level.
+    List<double> heightsBetween(List<double> samples, double from, double to) {
+      final heights = waveformHeights(samples, count);
+      return [
+        for (var i = 0; i < heights.length; i++)
+          if (i * samples.length ~/ heights.length * 0.1 >= from + 0.5 &&
+              (i + 1) * samples.length ~/ heights.length * 0.1 <= to - 0.5)
+            heights[i],
+      ];
+    }
+
+    double median(List<double> values) => (List.of(values)..sort())[values.length ~/ 2];
+
+    test('a staircase 0, 3, 6, 10, 15, 20 and 30 dB below the reference, then silence, falls by the bands', () {
+      final staircase = fixtures['staircase']!;
+      final medians = <double>[];
+      for (final (int step, double low, double high, double middle) in [
+        (0, 1, 1, 1),
+        (1, 0.65, 0.85, 0.75),
+        (2, 0.45, 0.70, 0.575),
+        (3, 0.25, 0.50, 0.375),
+        (4, 0.10, 0.30, 0.20),
+        (5, 0, 0.15, 0.075),
+        (6, 0, 0, 0),
+      ]) {
+        final heights = heightsBetween(staircase, step * 10, step * 10 + 10);
+        expect(heights, hasLength(greaterThan(10)));
+        expect(heights, everyElement(closeTo(middle, 0.05)), reason: 'step $step');
+        // The bands of 0 and 30 dB are single values, which the noise wavers around.
+        if (step > 0 && step < 6) {
+          expect(heights, everyElement(inInclusiveRange(low - 1e-9, high + 1e-9)), reason: 'step $step');
+        }
+        medians.add(median(heights));
+      }
+      expect(medians.first, greaterThan(0.99));
+      expect(medians.last, lessThan(0.005));
+      for (var i = 1; i < medians.length; i++) {
+        expect(medians[i], lessThan(medians[i - 1]), reason: 'step $i');
+      }
+      expect(heightsBetween(staircase, 70, 75), everyElement(0));
+    });
+
+    test('a quiet intro 20 dB below the rest stands out, and ends where it ends', () {
+      final quietIntro = fixtures['quietIntro']!;
+
+      expect(heightsBetween(quietIntro, 0, 15), everyElement(lessThanOrEqualTo(0.15)));
+      expect(heightsBetween(quietIntro, 15, 75), everyElement(greaterThanOrEqualTo(0.9)));
+      // Drawn 300 px wide and 48 high, 15 s of 75 s is at 60 px, and a point every 2 px: the silhouette crosses half
+      // height within a point of 60 px, under it at 58 px and over 0.9 of the height from 62 px, and the intro is drawn
+      // under 0.15 of the height up to 56 px.
+      final painter = WaveformPainter(
+        samples: quietIntro,
+        progress: 0,
+        buffered: 0,
+        playedColor: const Color(0xFFE0A030),
+        bufferedColor: const Color(0x80101820),
+        unplayedColor: const Color(0x59101820),
+      );
+      expect(
+        (Canvas canvas) => painter.paint(canvas, const Size(300, 48)),
+        paints..path(
+          includes: [
+            for (final x in [62.0, 100.0, 200.0, 299.5]) ...[Offset(x, 2.5), Offset(x, 45.5)],
+          ],
+          excludes: [
+            for (final x in [0.5, 20.0, 40.0, 56.0]) ...[Offset(x, 20.3), Offset(x, 27.7)],
+            ...[const Offset(58, 12.5), const Offset(58, 35.5)],
+          ],
+        ),
+      );
+    });
+
+    test('a loud part that pulses with a beat fills the waveform', () {
+      // A beat a second, the noise falling to a tenth between beats, drawn as a 4-minute track is in 300 px: 1.6 s a
+      // point, so each point averages more than a beat. A reference taken from the loudness before averaging, louder
+      // than any point, would draw it at about three quarters of the height.
+      final pulsing = fixtures['pulsing']!;
+
+      final heights = waveformHeights(pulsing, (pulsing.length * 0.1 / 1.6).round());
+
+      expect(median(heights), greaterThanOrEqualTo(0.9));
+    });
+
+    test('a half-second burst 10 dB above the rest does not flatten it', () {
+      final spike = fixtures['spike']!;
+
+      expect([
+        ...heightsBetween(spike, 0, 29.25),
+        ...heightsBetween(spike, 31.25, 60),
+      ], everyElement(greaterThanOrEqualTo(0.8)));
+    });
+
+    test('the same music 15 dB quieter draws the same', () {
+      final quieter = waveformHeights(fixtures['staircase15dBQuieter']!, count);
+
+      expect(quieter.reduce(max), greaterThan(0.95));
+      expect(
+        quieter,
+        pairwiseCompare<double, double>(
+          waveformHeights(fixtures['staircase']!, count),
+          (expected, actual) => (expected - actual).abs() <= 0.05,
+          'within 0.05 of',
+        ),
+      );
+    });
+
+    test('the painter draws each point at its height, mirrored, in the played, buffered and other colours', () {
+      // 10 s at the reference, then 10 s 12 dB below it.
+      final loudness = [...List.filled(100, -12.0), ...List.filled(100, -24.0)];
+      const size = Size(300, 48);
+      const played = Color(0xFFE0A030);
+      const buffered = Color(0x80101820);
+      const unplayed = Color(0x59101820);
+      final painter = WaveformPainter(
+        samples: loudness,
+        progress: 0.25,
+        buffered: 0.5,
+        playedColor: played,
+        bufferedColor: buffered,
+        unplayedColor: unplayed,
+      );
+      // Half of 0.305 x 48 above and below the centre line after 150 px, the full height before.
+      final half = waveformHeight(12) * size.height / 2;
+      final inside = [
+        for (final x in [10.0, 60.0, 140.0]) ...[Offset(x, 0.5), Offset(x, 47.5)],
+        for (final x in [160.0, 220.0, 290.0]) ...[Offset(x, 24 - half + 0.5), Offset(x, 24 + half - 0.5)],
+      ];
+      final outside = [
+        for (final x in [160.0, 220.0, 290.0]) ...[Offset(x, 24 - half - 0.5), Offset(x, 24 + half + 0.5)],
+      ];
+
+      expect(
+        (Canvas canvas) => painter.paint(canvas, size),
+        paints
+          ..save()
+          ..clipRect(rect: const Rect.fromLTRB(0, 0, 75, 48))
+          ..path(color: played, includes: inside, excludes: outside)
+          ..restore()
+          ..save()
+          ..clipRect(rect: const Rect.fromLTRB(75, 0, 150, 48))
+          ..path(color: buffered, includes: inside, excludes: outside)
+          ..restore()
+          ..save()
+          ..clipRect(rect: const Rect.fromLTRB(150, 0, 300, 48))
+          ..path(color: unplayed, includes: inside, excludes: outside)
+          ..restore(),
+      );
+      expect(half, closeTo(7.32, 0.01));
+    });
+
+    test('the painter draws nothing narrower than two points', () {
+      final painter = WaveformPainter(
+        samples: [-12.0, -24.0],
+        progress: 0.5,
+        buffered: 0.5,
+        playedColor: const Color(0xFFE0A030),
+        bufferedColor: const Color(0x80101820),
+        unplayedColor: const Color(0x59101820),
+      );
+
+      expect(
+        (Canvas canvas) => painter.paint(canvas, const Size(ProgressWaveform.pointSpacing - 0.5, 48)),
+        paintsNothing,
+      );
+    });
+
+    test('a silent track draws only the centre line', () {
+      final silence = fixtures['silence']!;
+      expect(silence, everyElement(-70));
+      final heights = waveformHeights(silence, count);
+      expect(heights, hasLength(silence.length));
+      expect(heights, everyElement(0));
+
+      const size = Size(300, 48);
+      const played = Color(0xFFE0A030);
+      const buffered = Color(0x80101820);
+      const unplayed = Color(0x59101820);
+      final painter = WaveformPainter(
+        samples: silence,
+        progress: 0.25,
+        buffered: 0.5,
+        playedColor: played,
+        bufferedColor: buffered,
+        unplayedColor: unplayed,
+      );
+      final offCentre = [
+        for (var x = 1.0; x < size.width; x += 10) ...[Offset(x, 23.4), Offset(x, 24.6)],
+      ];
+
+      expect(
+        (Canvas canvas) => painter.paint(canvas, size),
+        paints
+          ..clipRect(rect: const Rect.fromLTRB(0, 0, 75, 48))
+          ..path(color: played, excludes: offCentre)
+          ..line(color: played)
+          ..clipRect(rect: const Rect.fromLTRB(75, 0, 150, 48))
+          ..path(color: buffered, excludes: offCentre)
+          ..line(color: buffered)
+          ..clipRect(rect: const Rect.fromLTRB(150, 0, 300, 48))
+          ..path(color: unplayed, excludes: offCentre)
+          ..line(color: unplayed),
+      );
+    });
   });
 }
