@@ -1644,6 +1644,10 @@ class DownloadsService {
     return item;
   }
 
+  /// Get the DownloadedLoudness of a downloaded track by the track's id.
+  DownloadedLoudness? getWaveformDownload({required BaseItemId itemId}) =>
+      _isar.downloadedLoudness.getSync(DownloadStub.getHash(itemId.raw, DownloadItemType.track));
+
   bool? isFavorite(BaseItemDto item) {
     var stubId = DownloadStub.getHash(item.id.raw, item.downloadType);
     return _getFavoriteIds()?.contains(stubId);
