@@ -23,6 +23,9 @@ abstract final class WaveformFetch {
 
   /// Upcoming tracks whose waveform is fetched ahead.
   static const prefetchedTracks = 1;
+
+  /// How long to wait before asking again for the waveform of a downloaded track that the server had none for.
+  static const missingRetryDelay = Duration(days: 1);
 }
 
 /// Whether the server has the Waveform plugin.  No waveform is requested until it says yes, so that servers without the
