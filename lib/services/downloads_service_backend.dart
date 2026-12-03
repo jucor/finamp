@@ -1716,6 +1716,30 @@ class DownloadsSyncService {
       ? false
       : await GetIt.instance<ProviderContainer>().read(waveformPluginProvider.future);
 
+  /// Stores the waveforms missing for downloaded tracks; completes once they are fetched.
+  Future<void> downloadMissingWaveforms() async {
+    if (await _waveformsAvailable() != true) {
+      return;
+    }
+    final stored = _isar.downloadedLoudness.filter().samplesLengthGreaterThan(1).isarIdProperty().findAllSync().toSet();
+    final downloaded = _isar.downloadItems
+        .where()
+        .typeEqualTo(DownloadItemType.track)
+        .filter()
+        .stateEqualTo(DownloadItemState.complete)
+        .or()
+        .stateEqualTo(DownloadItemState.needsRedownloadComplete)
+        .idProperty()
+        .findAllSync();
+    for (final id in downloaded) {
+      final isarId = DownloadStub.getHash(id, DownloadItemType.track);
+      if (!stored.contains(isarId)) {
+        unawaited(downloadWaveform(isarId, BaseItemId(id)));
+      }
+    }
+    return _waveformFetches;
+  }
+
   /// Prepares for downloading of a given image by filling in the path information
   /// and marking item as enqueued in isar.
   Future<void> _downloadImage(DownloadItem downloadItem) async {

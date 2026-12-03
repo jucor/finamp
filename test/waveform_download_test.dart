@@ -288,4 +288,47 @@ void main() {
     expect(isar.downloadedLoudness.getSync(track.isarId), isNull);
     expect(_storedSamples(isar, kept), _waveform);
   });
+
+  test('fetching the missing waveforms fetches those of downloaded tracks, and only those', () async {
+    final missing = _track(isar, 'downloaded-without-waveform');
+    // Downloaded, and to be downloaded again with other settings.
+    final redownloaded = _track(isar, 'downloaded-to-transcode', state: DownloadItemState.needsRedownloadComplete);
+    final kept = _track(isar, 'downloaded-with-waveform');
+    final keptWaveform = [-17.5, -11.0];
+    isar.writeTxnSync(
+      () => isar.downloadedLoudness.putSync(DownloadedLoudness(isarId: kept.isarId, samples: keptWaveform)),
+    );
+    // A track still being downloaded gets its waveform from its download.
+    _track(isar, 'enqueued-track', state: DownloadItemState.enqueued);
+    _track(isar, 'not-downloaded-track', state: DownloadItemState.notDownloaded);
+    // A downloaded album, which has no waveform.
+    final album = DownloadStub.fromItem(
+      type: DownloadItemType.collection,
+      item: BaseItemDto(id: const BaseItemId('downloaded-album'), name: 'downloaded-album', type: 'MusicAlbum'),
+    ).asItem(null)..state = DownloadItemState.complete;
+    isar.writeTxnSync(() => isar.downloadItems.putSync(album));
+
+    await sync.downloadMissingWaveforms();
+
+    expect(api.requested, unorderedEquals(['downloaded-without-waveform', 'downloaded-to-transcode']));
+    expect(_storedSamples(isar, missing), _waveform);
+    expect(_storedSamples(isar, redownloaded), _waveform);
+    expect(_storedSamples(isar, kept), keptWaveform);
+  });
+
+  test('fetching the missing waveforms asks for nothing from a server without the Waveform plugin', () async {
+    _track(isar, 'downloaded-from-server-without-plugin');
+    pluginAnswer = () async => false;
+
+    await sync.downloadMissingWaveforms();
+    expect(api.requested, isEmpty);
+  });
+
+  test('fetching the missing waveforms asks for nothing in offline mode', () async {
+    _track(isar, 'downloaded-before-going-offline');
+    await _putSettings(isOffline: true);
+
+    await sync.downloadMissingWaveforms();
+    expect(api.requested, isEmpty);
+  });
 }
