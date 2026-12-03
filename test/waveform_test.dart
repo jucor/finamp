@@ -6,6 +6,7 @@ import 'package:chopper/chopper.dart';
 import 'package:finamp/components/PlayerScreen/progress_waveform.dart';
 import 'package:finamp/models/finamp_models.dart';
 import 'package:finamp/models/jellyfin_models.dart';
+import 'package:finamp/services/downloads_service.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/jellyfin_api.dart';
@@ -26,6 +27,21 @@ const _trackId = BaseItemId('waveform-fixture-track');
 const _rebuild = Duration(milliseconds: 1);
 
 final _waveform = WaveformDto(sampleDuration: 0.25, samples: [0.0, 0.75, 0.375]);
+
+/// The waveform stored with the downloaded track, different from the server's.
+final _downloadedWaveform = WaveformDto(sampleDuration: 0.1, samples: [0.5, 0.125, 1.0, 0.25]);
+
+/// Holds [downloaded] as the stored waveform of [_trackId], if not null.
+class FixtureDownloads extends Fake implements DownloadsService {
+  FixtureDownloads([this.downloaded]);
+
+  final WaveformDto? downloaded;
+
+  @override
+  DownloadedWaveform? getWaveformDownload({required BaseItemId itemId}) => itemId == _trackId && downloaded != null
+      ? DownloadedWaveform.fromItem(item: downloaded!, isarId: DownloadStub.getHash(itemId.raw, DownloadItemType.track))
+      : null;
+}
 
 /// Answers every waveform request with [answer], and records the requested ids. Answers [pluginAnswer] when asked
 /// whether the server has the Waveform plugin, and counts how many times it was asked.
@@ -129,9 +145,16 @@ class FailureRecorder extends ProviderObserver {
   }
 }
 
-/// The providers, with [api] as the server, their errors recorded by [failures].
-Future<ProviderContainer> _container(FixtureApi api, {bool isOffline = false, FailureRecorder? failures}) async {
+/// The providers, with [api] as the server and [downloaded] as the waveform stored with the downloaded track, their
+/// errors recorded by [failures].
+Future<ProviderContainer> _container(
+  FixtureApi api, {
+  bool isOffline = false,
+  WaveformDto? downloaded,
+  FailureRecorder? failures,
+}) async {
   GetIt.instance.registerSingleton<JellyfinApiHelper>(api);
+  GetIt.instance.registerSingleton<DownloadsService>(FixtureDownloads(downloaded));
   addTearDown(GetIt.instance.reset);
   final container = ProviderContainer(
     overrides: [
@@ -145,14 +168,16 @@ Future<ProviderContainer> _container(FixtureApi api, {bool isOffline = false, Fa
   return container;
 }
 
-/// Reads [waveformProvider] for [_trackId] after [wait], with [api] as the server.
+/// Reads [waveformProvider] for [_trackId] after [wait], with [api] as the server and [downloaded] as the waveform
+/// stored with the downloaded track.
 Future<AsyncValue<WaveformDto?>> _readWaveform(
   WidgetTester tester,
   FixtureApi api, {
   bool isOffline = false,
   Duration wait = Duration.zero,
+  WaveformDto? downloaded,
 }) async {
-  final container = await _container(api, isOffline: isOffline);
+  final container = await _container(api, isOffline: isOffline, downloaded: downloaded);
   final subscription = container.listen(waveformProvider(_trackId), (_, _) {});
   await tester.pump(wait);
   return subscription.read();
@@ -306,6 +331,25 @@ void main() {
       expect(waveform, const AsyncData<WaveformDto?>(null));
     });
 
+    testWidgets('gives the waveform stored with a downloaded track without asking the server', (tester) async {
+      final api = FixtureApi(() async => _waveform);
+
+      final waveform = await _readWaveform(tester, api, downloaded: _downloadedWaveform);
+
+      expect(api.pluginAsked, 0);
+      expect(api.requested, isEmpty);
+      expect(waveform.valueOrNull?.samples, _downloadedWaveform.samples);
+    });
+
+    testWidgets('gives the waveform stored with a downloaded track when offline', (tester) async {
+      final api = FixtureApi(() async => _waveform);
+
+      final waveform = await _readWaveform(tester, api, isOffline: true, downloaded: _downloadedWaveform);
+
+      expect(api.requested, isEmpty);
+      expect(waveform.valueOrNull?.samples, _downloadedWaveform.samples);
+    });
+
     testWidgets('asks the server once whether it has the Waveform plugin, for every track', (tester) async {
       final api = FixtureApi(() async => _waveform);
       final container = await _container(api);
@@ -389,6 +433,7 @@ void main() {
     GetIt.instance.registerSingleton<QueueService>(queue);
     final api = FixtureApi(() async => _waveform);
     GetIt.instance.registerSingleton<JellyfinApiHelper>(api);
+    GetIt.instance.registerSingleton<DownloadsService>(FixtureDownloads());
     addTearDown(GetIt.instance.reset);
     final container = ProviderContainer(
       overrides: [
