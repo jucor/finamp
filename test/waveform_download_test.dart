@@ -338,4 +338,87 @@ void main() {
     expect(isar.downloadedLoudness.getSync(track.isarId), isNull);
     expect(_storedSamples(isar, kept), _waveform);
   });
+
+  test('fetching the missing waveforms fetches those of tracks downloaded or downloading, and only those', () async {
+    final missing = _track(isar, 'downloaded-without-waveform');
+    // Downloaded, and to be downloaded again with other settings.
+    final redownloaded = _track(isar, 'downloaded-to-transcode', state: DownloadItemState.needsRedownloadComplete);
+    // Being downloaded, its waveform not fetched with its download.
+    final enqueued = _track(isar, 'enqueued-track', state: DownloadItemState.enqueued);
+    final kept = _track(isar, 'downloaded-with-waveform');
+    final keptWaveform = [-17.5, -11.0];
+    isar.writeTxnSync(
+      () => isar.downloadedLoudness.putSync(DownloadedLoudness(isarId: kept.isarId, samples: keptWaveform)),
+    );
+    _track(isar, 'not-downloaded-track', state: DownloadItemState.notDownloaded);
+    // A downloaded album, which has no waveform.
+    final album = DownloadStub.fromItem(
+      type: DownloadItemType.collection,
+      item: BaseItemDto(id: const BaseItemId('downloaded-album'), name: 'downloaded-album', type: 'MusicAlbum'),
+    ).asItem(null)..state = DownloadItemState.complete;
+    isar.writeTxnSync(() => isar.downloadItems.putSync(album));
+    sync.missingWaveformsDue = true;
+
+    await sync.downloadMissingWaveforms();
+
+    expect(
+      api.requested,
+      unorderedEquals(['downloaded-without-waveform', 'downloaded-to-transcode', 'enqueued-track']),
+    );
+    expect(_storedSamples(isar, missing), _waveform);
+    expect(_storedSamples(isar, redownloaded), _waveform);
+    expect(_storedSamples(isar, enqueued), _waveform);
+    expect(_storedSamples(isar, kept), keptWaveform);
+    expect(sync.missingWaveformsDue, isFalse);
+  });
+
+  test('fetching the missing waveforms asks for nothing from a server without the Waveform plugin', () async {
+    _track(isar, 'downloaded-from-server-without-plugin');
+    pluginAnswer = () async => false;
+    sync.missingWaveformsDue = true;
+
+    await sync.downloadMissingWaveforms();
+    expect(api.requested, isEmpty);
+    // In case the server could not tell.
+    expect(sync.missingWaveformsDue, isTrue);
+  });
+
+  for (final (String situation, Future<void> Function() leave, Future<void> Function() back) in [
+    ('in offline mode', () => _putSettings(isOffline: true), () => _putSettings()),
+    (
+      'on mobile data when downloads require Wi-Fi',
+      () => moveTo(FinampConnectivityState.cellular),
+      () => moveTo(FinampConnectivityState.localNetwork),
+    ),
+    // As a repair run at startup can be.
+    (
+      'before the app has set up its providers',
+      () async => GetIt.instance.unregister<ProviderContainer>(),
+      () async => GetIt.instance.registerSingleton<ProviderContainer>(container),
+    ),
+  ]) {
+    test('fetching the missing waveforms waits $situation, and fetches them the next time', () async {
+      final track = _track(isar, 'downloaded-$situation');
+      sync.missingWaveformsDue = true;
+      await leave();
+
+      await sync.downloadMissingWaveforms().then((_) {}, onError: (Object e) => fail('Fetching them failed: $e'));
+      expect(api.requested, isEmpty);
+
+      await back();
+      await sync.downloadMissingWaveforms();
+      expect(_storedSamples(isar, track), _waveform);
+    });
+  }
+
+  test('a waveform not fetched with its download, on mobile data, is fetched with the missing ones on Wi-Fi', () async {
+    final track = _track(isar, 'track-downloaded-on-mobile-data', state: DownloadItemState.enqueued);
+    await moveTo(FinampConnectivityState.cellular);
+    await download(track);
+    expect(sync.missingWaveformsDue, isTrue);
+
+    await moveTo(FinampConnectivityState.localNetwork);
+    await sync.downloadMissingWaveforms();
+    expect(_storedSamples(isar, track), _waveform);
+  });
 }

@@ -1685,6 +1685,10 @@ class DownloadsSyncService {
   Future<void> _waveformFetches = Future.value();
   final Set<int> _waveformsWaiting = {};
 
+  /// Whether the waveforms missing for downloaded tracks are to be fetched: after a resync of all items or a repair, or
+  /// when one could not be fetched with its download.
+  bool missingWaveformsDue = false;
+
   /// Stores the waveform of a downloaded track from the server, after the ones waiting, once; never fails.
   Future<void> downloadWaveform(int isarId, BaseItemId itemId) {
     if (_waveformsWaiting.add(isarId)) {
@@ -1696,6 +1700,8 @@ class DownloadsSyncService {
   Future<void> _downloadWaveform(int isarId, BaseItemId itemId) async {
     _waveformsWaiting.remove(isarId);
     if (!_waveformsFetchable) {
+      // Fetched later with the other missing waveforms.
+      missingWaveformsDue = true;
       return;
     }
 
@@ -1729,6 +1735,36 @@ class DownloadsSyncService {
     }
     final connectivity = GetIt.instance<ProviderContainer>().read(networkConnectivityProvider);
     return !connectivity.isLoading && connectivity.value == FinampConnectivityState.localNetwork;
+  }
+
+  /// When due and once they can be fetched, stores the waveforms missing for the tracks downloaded or being downloaded;
+  /// completes once they are fetched.
+  Future<void> downloadMissingWaveforms() async {
+    if (!missingWaveformsDue || !_waveformsFetchable) {
+      return;
+    }
+    // Still due from a server that could not tell whether it has the Waveform plugin, until it is asked again.
+    if (!await GetIt.instance<ProviderContainer>().read(waveformPluginProvider.future)) {
+      return;
+    }
+    missingWaveformsDue = false;
+
+    final stored = _isar.downloadedLoudness.filter().samplesLengthGreaterThan(1).isarIdProperty().findAllSync().toSet();
+    final downloaded = _isar.downloadItems
+        .where()
+        .typeEqualTo(DownloadItemType.track)
+        .filter()
+        .not()
+        .stateEqualTo(DownloadItemState.notDownloaded)
+        .idProperty()
+        .findAllSync();
+    for (final id in downloaded) {
+      final isarId = DownloadStub.getHash(id, DownloadItemType.track);
+      if (!stored.contains(isarId)) {
+        unawaited(downloadWaveform(isarId, BaseItemId(id)));
+      }
+    }
+    return _waveformFetches;
   }
 
   /// Prepares for downloading of a given image by filling in the path information

@@ -829,6 +829,9 @@ class DownloadsService {
         }
       }
     });
+    // In the background, as it takes a request per track, or later if they cannot be fetched now.
+    syncBuffer.missingWaveformsDue = true;
+    unawaited(syncBuffer.downloadMissingWaveforms());
 
     // Step 5 - Make sure there are no unanchored nodes in metadata.
     _downloadsLogger.info("Starting downloads repair step 5");
