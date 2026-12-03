@@ -2806,6 +2806,30 @@ class DownloadedLyrics {
   LyricDto? _lyricDtoCached;
 }
 
+/// The loudness over time of a downloaded track, stored with it so that the seek bar can show its waveform offline.
+@collection
+class DownloadedLoudness {
+  DownloadedLoudness({required this.jsonItem, required this.isarId});
+
+  factory DownloadedLoudness.fromItem({required WaveformLoudnessDto item, required int isarId}) {
+    return DownloadedLoudness(isarId: isarId, jsonItem: jsonEncode(item.toJson()));
+  }
+
+  /// The integer ID used as a database key by Isar, the same as the track's [DownloadItem]
+  final Id isarId;
+
+  /// The WaveformLoudnessDto as a JSON string for storage in isar.
+  /// Use [loudnessDto] to retrieve.
+  final String? jsonItem;
+
+  @ignore
+  WaveformLoudnessDto? get loudnessDto => _loudnessDtoCached ??= ((jsonItem == null)
+      ? null
+      : WaveformLoudnessDto.fromJson(jsonDecode(jsonItem!) as Map<String, dynamic>));
+  @ignore
+  WaveformLoudnessDto? _loudnessDtoCached;
+}
+
 @HiveType(typeId: 67)
 enum PlaybackSpeedVisibility {
   @HiveField(0)

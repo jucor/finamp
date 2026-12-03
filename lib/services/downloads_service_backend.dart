@@ -6,9 +6,11 @@ import 'dart:io';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:chopper/chopper.dart';
 import 'package:collection/collection.dart';
+import 'package:finamp/components/PlayerScreen/progress_waveform.dart';
 import 'package:finamp/components/global_snackbar.dart';
 import 'package:finamp/services/downloads_service.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
 import 'package:isar/isar.dart';
 import 'package:json_annotation/json_annotation.dart';
@@ -669,6 +671,9 @@ class DownloadsDeleteService {
         // delete corresponding lyrics if they exist, using the same ID
         if (_isar.downloadedLyrics.deleteSync(item.isarId)) {
           _deleteLogger.finer("Deleted lyrics for ${item.name}");
+        }
+        if (_isar.downloadedLoudness.deleteSync(item.isarId)) {
+          _deleteLogger.finer("Deleted waveform for ${item.name}");
         }
       }
     });
@@ -1672,7 +1677,59 @@ class DownloadsSyncService {
         }
       }
     });
+    // In the background, so that it never delays the downloads.
+    unawaited(downloadWaveform(downloadItem));
   }
+
+  /// The waveforms being fetched, one after the other.
+  Future<void> _waveformFetches = Future.value();
+
+  /// The tracks waiting for their waveform to be fetched.
+  final Set<int> _waveformsWaiting = {};
+
+  /// Stores the waveform of [track] from the server, if it has one, so that the seek bar can show it offline.  It is
+  /// fetched after the waveforms already waiting, unless the track is waiting already, and skipped in offline mode or
+  /// when the server has no Waveform plugin.  Never fails: a track without a waveform, or whose request fails or times
+  /// out, is kept without one.
+  Future<void> downloadWaveform(DownloadStub track) {
+    // Only what the fetch needs is kept, as many tracks can be waiting.
+    final (isarId, itemId, name) = (track.isarId, BaseItemId(track.id), track.name);
+    if (_waveformsWaiting.add(isarId)) {
+      _waveformFetches = _waveformFetches.then((_) => _downloadWaveform(isarId, itemId, name));
+    }
+    return _waveformFetches;
+  }
+
+  Future<void> _downloadWaveform(int isarId, BaseItemId itemId, String name) async {
+    _waveformsWaiting.remove(isarId);
+    try {
+      if (await _waveformsAvailable() != true) {
+        return;
+      }
+      final waveform = await _jellyfinApiData
+          .getWaveformLoudness(itemId: itemId)
+          .timeout(ProgressWaveform.fetchTimeout);
+      if (waveform == null) {
+        return;
+      }
+      final waveformItem = DownloadedLoudness.fromItem(isarId: isarId, item: waveform);
+      _isar.writeTxnSync(() {
+        // The track may have been deleted while its waveform was fetched.
+        if ((_isar.downloadItems.getSync(isarId)?.state ?? DownloadItemState.notDownloaded) !=
+            DownloadItemState.notDownloaded) {
+          _isar.downloadedLoudness.putSync(waveformItem);
+        }
+      });
+    } catch (e) {
+      _syncLogger.warning("Failed to download the waveform of $name: $e");
+    }
+  }
+
+  /// Whether waveforms can be asked for: online, and the server has the Waveform plugin.  Null while the server cannot
+  /// tell whether it has the plugin.
+  Future<bool?> _waveformsAvailable() async => FinampSettingsHelper.finampSettings.isOffline
+      ? false
+      : await GetIt.instance<ProviderContainer>().read(waveformPluginProvider.future);
 
   /// Prepares for downloading of a given image by filling in the path information
   /// and marking item as enqueued in isar.

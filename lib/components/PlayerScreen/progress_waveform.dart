@@ -16,7 +16,7 @@ import '../../services/queue_service.dart';
 
 /// Every tunable of the waveform seek bar, in one place.
 abstract final class ProgressWaveform {
-  /// How long to wait for the server's waveform before keeping the normal seek bar.
+  /// How long to wait for the server's waveform before keeping the normal seek bar, or a downloaded track without one.
   static const fetchTimeout = Duration(seconds: 5);
 
   /// How long to wait before asking again whether the server has the Waveform plugin, when it could not answer.
