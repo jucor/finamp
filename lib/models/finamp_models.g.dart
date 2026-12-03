@@ -9307,6 +9307,422 @@ extension DownloadedLyricsQueryProperty
   }
 }
 
+// coverage:ignore-file
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types
+
+extension GetDownloadedLoudnessCollection on Isar {
+  IsarCollection<DownloadedLoudness> get downloadedLoudness =>
+      this.collection();
+}
+
+const DownloadedLoudnessSchema = CollectionSchema(
+  name: r'DownloadedLoudness',
+  id: 4097953841501169918,
+  properties: {
+    r'samples': PropertySchema(
+      id: 0,
+      name: r'samples',
+      type: IsarType.floatList,
+    ),
+  },
+
+  estimateSize: _downloadedLoudnessEstimateSize,
+  serialize: _downloadedLoudnessSerialize,
+  deserialize: _downloadedLoudnessDeserialize,
+  deserializeProp: _downloadedLoudnessDeserializeProp,
+  idName: r'isarId',
+  indexes: {},
+  links: {},
+  embeddedSchemas: {},
+
+  getId: _downloadedLoudnessGetId,
+  getLinks: _downloadedLoudnessGetLinks,
+  attach: _downloadedLoudnessAttach,
+  version: '3.1.0+1',
+);
+
+int _downloadedLoudnessEstimateSize(
+  DownloadedLoudness object,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  var bytesCount = offsets.last;
+  bytesCount += 3 + object.samples.length * 4;
+  return bytesCount;
+}
+
+void _downloadedLoudnessSerialize(
+  DownloadedLoudness object,
+  IsarWriter writer,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  writer.writeFloatList(offsets[0], object.samples);
+}
+
+DownloadedLoudness _downloadedLoudnessDeserialize(
+  Id id,
+  IsarReader reader,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  final object = DownloadedLoudness(
+    isarId: id,
+    samples: reader.readFloatList(offsets[0]) ?? [],
+  );
+  return object;
+}
+
+P _downloadedLoudnessDeserializeProp<P>(
+  IsarReader reader,
+  int propertyId,
+  int offset,
+  Map<Type, List<int>> allOffsets,
+) {
+  switch (propertyId) {
+    case 0:
+      return (reader.readFloatList(offset) ?? []) as P;
+    default:
+      throw IsarError('Unknown property with id $propertyId');
+  }
+}
+
+Id _downloadedLoudnessGetId(DownloadedLoudness object) {
+  return object.isarId;
+}
+
+List<IsarLinkBase<dynamic>> _downloadedLoudnessGetLinks(
+  DownloadedLoudness object,
+) {
+  return [];
+}
+
+void _downloadedLoudnessAttach(
+  IsarCollection<dynamic> col,
+  Id id,
+  DownloadedLoudness object,
+) {}
+
+extension DownloadedLoudnessQueryWhereSort
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QWhere> {
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterWhere>
+  anyIsarId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(const IdWhereClause.any());
+    });
+  }
+}
+
+extension DownloadedLoudnessQueryWhere
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QWhereClause> {
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterWhereClause>
+  isarIdEqualTo(Id isarId) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.between(lower: isarId, upper: isarId),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterWhereClause>
+  isarIdNotEqualTo(Id isarId) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(
+              IdWhereClause.lessThan(upper: isarId, includeUpper: false),
+            )
+            .addWhereClause(
+              IdWhereClause.greaterThan(lower: isarId, includeLower: false),
+            );
+      } else {
+        return query
+            .addWhereClause(
+              IdWhereClause.greaterThan(lower: isarId, includeLower: false),
+            )
+            .addWhereClause(
+              IdWhereClause.lessThan(upper: isarId, includeUpper: false),
+            );
+      }
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterWhereClause>
+  isarIdGreaterThan(Id isarId, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.greaterThan(lower: isarId, includeLower: include),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterWhereClause>
+  isarIdLessThan(Id isarId, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.lessThan(upper: isarId, includeUpper: include),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterWhereClause>
+  isarIdBetween(
+    Id lowerIsarId,
+    Id upperIsarId, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.between(
+          lower: lowerIsarId,
+          includeLower: includeLower,
+          upper: upperIsarId,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+}
+
+extension DownloadedLoudnessQueryFilter
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QFilterCondition> {
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  isarIdEqualTo(Id value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'isarId', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  isarIdGreaterThan(Id value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'isarId',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  isarIdLessThan(Id value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'isarId',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  isarIdBetween(
+    Id lower,
+    Id upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'isarId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  samplesElementEqualTo(double value, {double epsilon = Query.epsilon}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'samples',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  samplesElementGreaterThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'samples',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  samplesElementLessThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'samples',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  samplesElementBetween(
+    double lower,
+    double upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'samples',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  samplesLengthEqualTo(int length) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'samples', length, true, length, true);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  samplesIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'samples', 0, true, 0, true);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  samplesIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'samples', 0, false, 999999, true);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  samplesLengthLessThan(int length, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'samples', 0, true, length, include);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  samplesLengthGreaterThan(int length, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'samples', length, include, 999999, true);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  samplesLengthBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'samples',
+        lower,
+        includeLower,
+        upper,
+        includeUpper,
+      );
+    });
+  }
+}
+
+extension DownloadedLoudnessQueryObject
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QFilterCondition> {}
+
+extension DownloadedLoudnessQueryLinks
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QFilterCondition> {}
+
+extension DownloadedLoudnessQuerySortBy
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QSortBy> {}
+
+extension DownloadedLoudnessQuerySortThenBy
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QSortThenBy> {
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  thenByIsarId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'isarId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  thenByIsarIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'isarId', Sort.desc);
+    });
+  }
+}
+
+extension DownloadedLoudnessQueryWhereDistinct
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QDistinct> {
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QDistinct>
+  distinctBySamples() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'samples');
+    });
+  }
+}
+
+extension DownloadedLoudnessQueryProperty
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QQueryProperty> {
+  QueryBuilder<DownloadedLoudness, int, QQueryOperations> isarIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'isarId');
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, List<double>, QQueryOperations>
+  samplesProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'samples');
+    });
+  }
+}
+
 // **************************************************************************
 // IsarEmbeddedGenerator
 // **************************************************************************
