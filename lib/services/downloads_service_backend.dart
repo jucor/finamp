@@ -1691,9 +1691,10 @@ class DownloadsSyncService {
   /// fetched after the waveforms already waiting, unless the track is waiting already, and skipped in offline mode or
   /// when the server has no Waveform plugin.  Never fails: a track without a waveform, or whose request fails or times
   /// out, is kept without one.
-  Future<void> downloadWaveform(DownloadStub track) {
-    // Only what the fetch needs is kept, as many tracks can be waiting.
-    final (isarId, itemId, name) = (track.isarId, BaseItemId(track.id), track.name);
+  Future<void> downloadWaveform(DownloadStub track) => _queueWaveform(track.isarId, BaseItemId(track.id), track.name);
+
+  /// Queues the fetch of a track's waveform.  Only what the fetch needs is kept, as many tracks can be waiting.
+  Future<void> _queueWaveform(int isarId, BaseItemId itemId, String name) {
     if (_waveformsWaiting.add(isarId)) {
       _waveformFetches = _waveformFetches.then((_) => _downloadWaveform(isarId, itemId, name));
     }
@@ -1728,6 +1729,41 @@ class DownloadsSyncService {
   Future<bool?> _waveformsAvailable() async => FinampSettingsHelper.finampSettings.isOffline
       ? false
       : await GetIt.instance<ProviderContainer>().read(waveformPluginProvider.future);
+
+  /// Stores the waveforms missing for downloaded tracks, such as tracks downloaded before the server analysed them,
+  /// with [downloadWaveform].  Only the tracks' ids are read, and nothing at all in offline mode or when the server has
+  /// no Waveform plugin.  Never fails, and completes once they are all fetched.
+  Future<void> downloadMissingWaveforms() async {
+    try {
+      if (await _waveformsAvailable() != true) {
+        return;
+      }
+    } catch (e) {
+      _syncLogger.warning("Could not tell whether the server has the Waveform plugin: $e");
+      return;
+    }
+    try {
+      final stored = _isar.downloadedWaveforms.where().isarIdProperty().findAllSync().toSet();
+      final downloaded = _isar.downloadItems
+          .where()
+          .typeEqualTo(DownloadItemType.track)
+          .filter()
+          .stateEqualTo(DownloadItemState.complete)
+          .or()
+          .stateEqualTo(DownloadItemState.needsRedownloadComplete)
+          .idProperty()
+          .findAllSync();
+      for (final id in downloaded) {
+        final isarId = DownloadStub.getHash(id, DownloadItemType.track);
+        if (!stored.contains(isarId)) {
+          unawaited(_queueWaveform(isarId, BaseItemId(id), id));
+        }
+      }
+    } catch (e) {
+      _syncLogger.warning("Failed to look for the missing waveforms: $e");
+    }
+    return _waveformFetches;
+  }
 
   /// Prepares for downloading of a given image by filling in the path information
   /// and marking item as enqueued in isar.

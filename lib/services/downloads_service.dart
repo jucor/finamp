@@ -791,7 +791,7 @@ class DownloadsService {
     fullSpeedSync = true;
     await resyncAll(forceSync: true);
 
-    // Step 4 - Fetch all missing lyrics
+    // Step 4 - Fetch all missing lyrics and waveforms
     _downloadsLogger.info("Starting downloads repair step 4");
     downloadCounts[repairStepTrackingName] = 4;
     final Map<int, LyricDto?> idsWithLyrics = HashMap();
@@ -829,6 +829,8 @@ class DownloadsService {
         }
       }
     });
+    // In the background, as it takes a request per track.
+    unawaited(syncBuffer.downloadMissingWaveforms());
 
     // Step 5 - Make sure there are no unanchored nodes in metadata.
     _downloadsLogger.info("Starting downloads repair step 5");
