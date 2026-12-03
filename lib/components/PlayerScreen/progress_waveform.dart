@@ -28,6 +28,13 @@ abstract final class ProgressWaveform {
   /// Height of the seek bar when it shows a waveform, with the times on either side.
   static const height = 48.0;
 
+  /// How much taller the seek bar is with a waveform than with the slider (24) and the times below it (6). The
+  /// player screen makes room for it when the current track has a waveform.
+  static const extraHeight = height - 30;
+
+  /// Space between the waveform and the time on each side of it.
+  static const timeGap = 8.0;
+
   /// Horizontal distance between two points of the silhouette. Each point is the loudness of its part of the track,
   /// averaged in power.
   static const pointSpacing = 2.0;

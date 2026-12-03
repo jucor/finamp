@@ -8,6 +8,7 @@ import 'package:finamp/components/PlayerScreen/control_area.dart';
 import 'package:finamp/components/PlayerScreen/player_screen_album_image.dart';
 import 'package:finamp/components/PlayerScreen/player_screen_appbar_title.dart';
 import 'package:finamp/components/PlayerScreen/player_split_screen_scaffold.dart';
+import 'package:finamp/components/PlayerScreen/progress_waveform.dart';
 import 'package:finamp/components/PlayerScreen/queue_button.dart';
 import 'package:finamp/components/PlayerScreen/queue_list.dart';
 import 'package:finamp/components/PlayerScreen/track_name_content.dart';
@@ -558,6 +559,7 @@ class PlayerHideableController {
   Size? _album;
   bool? _useLandscape;
   TextScaler? _textScale;
+  bool _showWaveform = false;
 
   /// Update player screen hidden elements based on usable area in portrait mode.
   void _updateLayoutPortrait(Size size, WidgetRef ref) {
@@ -677,6 +679,9 @@ class PlayerHideableController {
     _album = null;
     _useLandscape = null;
     _textScale = MediaQuery.textScalerOf(ref.context);
+    _showWaveform = ref.watch(currentTrackWaveformProvider) != null;
+    // Fetch the next track's waveform ahead, so that the layout does not change just after it starts.
+    ref.watch(upcomingWaveformsProvider);
     _visible = List.from(PlayerHideable.values);
     if (ref.watch(finampSettingsProvider.hidePlayerBottomActions)) {
       _visible.remove(PlayerHideable.bottomActions);
@@ -702,8 +707,13 @@ class PlayerHideableController {
     double width = 0;
     for (var element in _visible) {
       height += element.height;
+      // With a waveform, the times sit beside it instead of below the slider, so their text scale adds no height.
+      final showsWaveform = element == PlayerHideable.progressSlider && _showWaveform;
+      if (showsWaveform) {
+        height += ProgressWaveform.extraHeight;
+      }
 
-      if (_textScale != null) {
+      if (_textScale != null && !showsWaveform) {
         for (final text in element.textHeight) {
           height += _textScale!.heightAdjustment(text);
         }

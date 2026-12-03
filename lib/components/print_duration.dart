@@ -1,5 +1,10 @@
 /// Flutter doesn't have a nice way of formatting durations for some reason so I stole this code from StackOverflow
-String printDuration(Duration? duration, {bool isRemaining = false, bool leadingZeroes = true}) {
+String printDuration(
+  Duration? duration, {
+  bool isRemaining = false,
+  bool leadingZeroes = true,
+  bool showHours = false,
+}) {
   if (duration == null) {
     return "00:00";
   }
@@ -9,7 +14,7 @@ String printDuration(Duration? duration, {bool isRemaining = false, bool leading
   String twoDigitSeconds = twoDigits(duration.inSeconds.remainder(60));
 
   String durationString;
-  if (duration.inHours >= 1) {
+  if (duration.inHours >= 1 || showHours) {
     String paddedHours = leadingZeroes ? twoDigits(duration.inHours) : duration.inHours.toString();
     durationString = "$paddedHours:${twoDigits(minutes)}:$twoDigitSeconds";
   } else {
