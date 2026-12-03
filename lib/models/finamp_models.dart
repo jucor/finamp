@@ -2806,6 +2806,65 @@ class DownloadedLyrics {
   LyricDto? _lyricDtoCached;
 }
 
+/// The loudness over time of a downloaded track, stored with it so that the seek bar can show its waveform offline, or
+/// when the server last had none for it.
+@collection
+class DownloadedLoudness {
+  DownloadedLoudness({required this.isarId, this.sampleDuration, this.windowDuration, this.tenths, this.missingAt});
+
+  /// The loudness of [item], each sample kept in tenths of a LUFS on 16 bits: exactly what the server sends, with its
+  /// one decimal, in about a third of the room its JSON takes.
+  factory DownloadedLoudness.fromItem({required WaveformLoudnessDto item, required int isarId}) {
+    final tenths = ByteData(2 * item.samples.length);
+    for (var i = 0; i < item.samples.length; i++) {
+      tenths.setInt16(2 * i, (item.samples[i] * 10).round().clamp(-32768, 32767), Endian.little);
+    }
+    return DownloadedLoudness(
+      isarId: isarId,
+      sampleDuration: item.sampleDuration,
+      windowDuration: item.windowDuration,
+      tenths: tenths.buffer.asUint8List(),
+    );
+  }
+
+  /// That the server had no loudness for the track [at] that time.
+  factory DownloadedLoudness.missing({required int isarId, required DateTime at}) =>
+      DownloadedLoudness(isarId: isarId, missingAt: at);
+
+  /// The integer ID used as a database key by Isar, the same as the track's [DownloadItem]
+  final Id isarId;
+
+  /// The duration of each slice of the track, one sample each, in seconds.
+  final double? sampleDuration;
+
+  /// The duration of the audio measured around each slice, in seconds.
+  final double? windowDuration;
+
+  /// The loudness of each slice in tenths of a LUFS, as 16-bit little-endian integers, or null without one.
+  /// Use [loudnessDto] to retrieve.
+  final List<byte>? tenths;
+
+  /// When the server last had no loudness for the track, for a track kept without one.
+  final DateTime? missingAt;
+
+  @ignore
+  WaveformLoudnessDto? get loudnessDto {
+    final tenths = this.tenths;
+    if (tenths == null || sampleDuration == null || windowDuration == null) {
+      return null;
+    }
+    final bytes = ByteData.sublistView(tenths is Uint8List ? tenths : Uint8List.fromList(tenths));
+    return _loudnessDtoCached ??= WaveformLoudnessDto(
+      sampleDuration: sampleDuration!,
+      windowDuration: windowDuration!,
+      samples: [for (var i = 0; i + 1 < tenths.length; i += 2) bytes.getInt16(i, Endian.little) / 10],
+    );
+  }
+
+  @ignore
+  WaveformLoudnessDto? _loudnessDtoCached;
+}
+
 @HiveType(typeId: 67)
 enum PlaybackSpeedVisibility {
   @HiveField(0)

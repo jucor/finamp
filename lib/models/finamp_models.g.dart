@@ -9307,6 +9307,833 @@ extension DownloadedLyricsQueryProperty
   }
 }
 
+// coverage:ignore-file
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types
+
+extension GetDownloadedLoudnessCollection on Isar {
+  IsarCollection<DownloadedLoudness> get downloadedLoudness =>
+      this.collection();
+}
+
+const DownloadedLoudnessSchema = CollectionSchema(
+  name: r'DownloadedLoudness',
+  id: 4097953841501169918,
+  properties: {
+    r'missingAt': PropertySchema(
+      id: 0,
+      name: r'missingAt',
+      type: IsarType.dateTime,
+    ),
+    r'sampleDuration': PropertySchema(
+      id: 1,
+      name: r'sampleDuration',
+      type: IsarType.double,
+    ),
+    r'tenths': PropertySchema(id: 2, name: r'tenths', type: IsarType.byteList),
+    r'windowDuration': PropertySchema(
+      id: 3,
+      name: r'windowDuration',
+      type: IsarType.double,
+    ),
+  },
+
+  estimateSize: _downloadedLoudnessEstimateSize,
+  serialize: _downloadedLoudnessSerialize,
+  deserialize: _downloadedLoudnessDeserialize,
+  deserializeProp: _downloadedLoudnessDeserializeProp,
+  idName: r'isarId',
+  indexes: {},
+  links: {},
+  embeddedSchemas: {},
+
+  getId: _downloadedLoudnessGetId,
+  getLinks: _downloadedLoudnessGetLinks,
+  attach: _downloadedLoudnessAttach,
+  version: '3.1.0+1',
+);
+
+int _downloadedLoudnessEstimateSize(
+  DownloadedLoudness object,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  var bytesCount = offsets.last;
+  {
+    final value = object.tenths;
+    if (value != null) {
+      bytesCount += 3 + value.length;
+    }
+  }
+  return bytesCount;
+}
+
+void _downloadedLoudnessSerialize(
+  DownloadedLoudness object,
+  IsarWriter writer,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  writer.writeDateTime(offsets[0], object.missingAt);
+  writer.writeDouble(offsets[1], object.sampleDuration);
+  writer.writeByteList(offsets[2], object.tenths);
+  writer.writeDouble(offsets[3], object.windowDuration);
+}
+
+DownloadedLoudness _downloadedLoudnessDeserialize(
+  Id id,
+  IsarReader reader,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  final object = DownloadedLoudness(
+    isarId: id,
+    missingAt: reader.readDateTimeOrNull(offsets[0]),
+    sampleDuration: reader.readDoubleOrNull(offsets[1]),
+    tenths: reader.readByteList(offsets[2]),
+    windowDuration: reader.readDoubleOrNull(offsets[3]),
+  );
+  return object;
+}
+
+P _downloadedLoudnessDeserializeProp<P>(
+  IsarReader reader,
+  int propertyId,
+  int offset,
+  Map<Type, List<int>> allOffsets,
+) {
+  switch (propertyId) {
+    case 0:
+      return (reader.readDateTimeOrNull(offset)) as P;
+    case 1:
+      return (reader.readDoubleOrNull(offset)) as P;
+    case 2:
+      return (reader.readByteList(offset)) as P;
+    case 3:
+      return (reader.readDoubleOrNull(offset)) as P;
+    default:
+      throw IsarError('Unknown property with id $propertyId');
+  }
+}
+
+Id _downloadedLoudnessGetId(DownloadedLoudness object) {
+  return object.isarId;
+}
+
+List<IsarLinkBase<dynamic>> _downloadedLoudnessGetLinks(
+  DownloadedLoudness object,
+) {
+  return [];
+}
+
+void _downloadedLoudnessAttach(
+  IsarCollection<dynamic> col,
+  Id id,
+  DownloadedLoudness object,
+) {}
+
+extension DownloadedLoudnessQueryWhereSort
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QWhere> {
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterWhere>
+  anyIsarId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(const IdWhereClause.any());
+    });
+  }
+}
+
+extension DownloadedLoudnessQueryWhere
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QWhereClause> {
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterWhereClause>
+  isarIdEqualTo(Id isarId) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.between(lower: isarId, upper: isarId),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterWhereClause>
+  isarIdNotEqualTo(Id isarId) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(
+              IdWhereClause.lessThan(upper: isarId, includeUpper: false),
+            )
+            .addWhereClause(
+              IdWhereClause.greaterThan(lower: isarId, includeLower: false),
+            );
+      } else {
+        return query
+            .addWhereClause(
+              IdWhereClause.greaterThan(lower: isarId, includeLower: false),
+            )
+            .addWhereClause(
+              IdWhereClause.lessThan(upper: isarId, includeUpper: false),
+            );
+      }
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterWhereClause>
+  isarIdGreaterThan(Id isarId, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.greaterThan(lower: isarId, includeLower: include),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterWhereClause>
+  isarIdLessThan(Id isarId, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.lessThan(upper: isarId, includeUpper: include),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterWhereClause>
+  isarIdBetween(
+    Id lowerIsarId,
+    Id upperIsarId, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.between(
+          lower: lowerIsarId,
+          includeLower: includeLower,
+          upper: upperIsarId,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+}
+
+extension DownloadedLoudnessQueryFilter
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QFilterCondition> {
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  isarIdEqualTo(Id value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'isarId', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  isarIdGreaterThan(Id value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'isarId',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  isarIdLessThan(Id value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'isarId',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  isarIdBetween(
+    Id lower,
+    Id upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'isarId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  missingAtIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'missingAt'),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  missingAtIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'missingAt'),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  missingAtEqualTo(DateTime? value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'missingAt', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  missingAtGreaterThan(DateTime? value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'missingAt',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  missingAtLessThan(DateTime? value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'missingAt',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  missingAtBetween(
+    DateTime? lower,
+    DateTime? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'missingAt',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  sampleDurationIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'sampleDuration'),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  sampleDurationIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'sampleDuration'),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  sampleDurationEqualTo(double? value, {double epsilon = Query.epsilon}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'sampleDuration',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  sampleDurationGreaterThan(
+    double? value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'sampleDuration',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  sampleDurationLessThan(
+    double? value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'sampleDuration',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  sampleDurationBetween(
+    double? lower,
+    double? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'sampleDuration',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  tenthsIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'tenths'),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  tenthsIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'tenths'),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  tenthsElementEqualTo(int value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'tenths', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  tenthsElementGreaterThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'tenths',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  tenthsElementLessThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'tenths',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  tenthsElementBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'tenths',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  tenthsLengthEqualTo(int length) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'tenths', length, true, length, true);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  tenthsIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'tenths', 0, true, 0, true);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  tenthsIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'tenths', 0, false, 999999, true);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  tenthsLengthLessThan(int length, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'tenths', 0, true, length, include);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  tenthsLengthGreaterThan(int length, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'tenths', length, include, 999999, true);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  tenthsLengthBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'tenths',
+        lower,
+        includeLower,
+        upper,
+        includeUpper,
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  windowDurationIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'windowDuration'),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  windowDurationIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'windowDuration'),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  windowDurationEqualTo(double? value, {double epsilon = Query.epsilon}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'windowDuration',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  windowDurationGreaterThan(
+    double? value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'windowDuration',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  windowDurationLessThan(
+    double? value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'windowDuration',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterFilterCondition>
+  windowDurationBetween(
+    double? lower,
+    double? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'windowDuration',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+}
+
+extension DownloadedLoudnessQueryObject
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QFilterCondition> {}
+
+extension DownloadedLoudnessQueryLinks
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QFilterCondition> {}
+
+extension DownloadedLoudnessQuerySortBy
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QSortBy> {
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  sortByMissingAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'missingAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  sortByMissingAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'missingAt', Sort.desc);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  sortBySampleDuration() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'sampleDuration', Sort.asc);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  sortBySampleDurationDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'sampleDuration', Sort.desc);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  sortByWindowDuration() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'windowDuration', Sort.asc);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  sortByWindowDurationDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'windowDuration', Sort.desc);
+    });
+  }
+}
+
+extension DownloadedLoudnessQuerySortThenBy
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QSortThenBy> {
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  thenByIsarId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'isarId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  thenByIsarIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'isarId', Sort.desc);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  thenByMissingAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'missingAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  thenByMissingAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'missingAt', Sort.desc);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  thenBySampleDuration() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'sampleDuration', Sort.asc);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  thenBySampleDurationDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'sampleDuration', Sort.desc);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  thenByWindowDuration() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'windowDuration', Sort.asc);
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QAfterSortBy>
+  thenByWindowDurationDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'windowDuration', Sort.desc);
+    });
+  }
+}
+
+extension DownloadedLoudnessQueryWhereDistinct
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QDistinct> {
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QDistinct>
+  distinctByMissingAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'missingAt');
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QDistinct>
+  distinctBySampleDuration() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'sampleDuration');
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QDistinct>
+  distinctByTenths() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'tenths');
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DownloadedLoudness, QDistinct>
+  distinctByWindowDuration() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'windowDuration');
+    });
+  }
+}
+
+extension DownloadedLoudnessQueryProperty
+    on QueryBuilder<DownloadedLoudness, DownloadedLoudness, QQueryProperty> {
+  QueryBuilder<DownloadedLoudness, int, QQueryOperations> isarIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'isarId');
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, DateTime?, QQueryOperations>
+  missingAtProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'missingAt');
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, double?, QQueryOperations>
+  sampleDurationProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'sampleDuration');
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, List<int>?, QQueryOperations>
+  tenthsProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'tenths');
+    });
+  }
+
+  QueryBuilder<DownloadedLoudness, double?, QQueryOperations>
+  windowDurationProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'windowDuration');
+    });
+  }
+}
+
 // **************************************************************************
 // IsarEmbeddedGenerator
 // **************************************************************************

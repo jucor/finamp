@@ -14,7 +14,7 @@ import 'queue_service.dart';
 /// Every tunable of fetching the waveforms, which the seek bar draws from a track's loudness, in one place. Those of
 /// its drawing are in ProgressWaveform.
 abstract final class WaveformFetch {
-  /// How long to wait for the server's waveform before keeping the normal seek bar.
+  /// How long to wait for the server's waveform before keeping the normal seek bar, or a downloaded track without one.
   static const timeout = Duration(seconds: 5);
 
   /// How long to wait before asking again whether the server has the Waveform plugin, when it could not answer.
