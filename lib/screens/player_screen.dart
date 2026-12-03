@@ -8,6 +8,7 @@ import 'package:finamp/components/PlayerScreen/control_area.dart';
 import 'package:finamp/components/PlayerScreen/player_screen_album_image.dart';
 import 'package:finamp/components/PlayerScreen/player_screen_appbar_title.dart';
 import 'package:finamp/components/PlayerScreen/player_split_screen_scaffold.dart';
+import 'package:finamp/components/PlayerScreen/progress_waveform.dart';
 import 'package:finamp/components/PlayerScreen/queue_button.dart';
 import 'package:finamp/components/PlayerScreen/queue_list.dart';
 import 'package:finamp/components/PlayerScreen/track_name_content.dart';
@@ -26,6 +27,7 @@ import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/music_player_background_task.dart';
 import 'package:finamp/services/queue_service.dart';
 import 'package:finamp/services/theme_provider.dart';
+import 'package:finamp/services/waveform_provider.dart';
 import 'package:finamp/utils/platform_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -558,6 +560,7 @@ class PlayerHideableController {
   Size? _album;
   bool? _useLandscape;
   TextScaler? _textScale;
+  bool _showWaveform = false;
 
   /// Update player screen hidden elements based on usable area in portrait mode.
   void _updateLayoutPortrait(Size size, WidgetRef ref) {
@@ -677,6 +680,7 @@ class PlayerHideableController {
     _album = null;
     _useLandscape = null;
     _textScale = MediaQuery.textScalerOf(ref.context);
+    _showWaveform = ref.watch(currentTrackWaveformProvider) != null;
     _visible = List.from(PlayerHideable.values);
     if (ref.watch(finampSettingsProvider.hidePlayerBottomActions)) {
       _visible.remove(PlayerHideable.bottomActions);
@@ -702,6 +706,10 @@ class PlayerHideableController {
     double width = 0;
     for (var element in _visible) {
       height += element.height;
+      // Taller with a waveform, beside which the times' text adjustment below leaves room to spare.
+      if (element == PlayerHideable.progressSlider && _showWaveform) {
+        height += ProgressWaveform.extraHeight;
+      }
 
       if (_textScale != null) {
         for (final text in element.textHeight) {
