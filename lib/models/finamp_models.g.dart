@@ -9307,6 +9307,486 @@ extension DownloadedLyricsQueryProperty
   }
 }
 
+// coverage:ignore-file
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types
+
+extension GetDownloadedWaveformCollection on Isar {
+  IsarCollection<DownloadedWaveform> get downloadedWaveforms =>
+      this.collection();
+}
+
+const DownloadedWaveformSchema = CollectionSchema(
+  name: r'DownloadedWaveform',
+  id: -8231132343648263435,
+  properties: {
+    r'jsonItem': PropertySchema(
+      id: 0,
+      name: r'jsonItem',
+      type: IsarType.string,
+    ),
+  },
+
+  estimateSize: _downloadedWaveformEstimateSize,
+  serialize: _downloadedWaveformSerialize,
+  deserialize: _downloadedWaveformDeserialize,
+  deserializeProp: _downloadedWaveformDeserializeProp,
+  idName: r'isarId',
+  indexes: {},
+  links: {},
+  embeddedSchemas: {},
+
+  getId: _downloadedWaveformGetId,
+  getLinks: _downloadedWaveformGetLinks,
+  attach: _downloadedWaveformAttach,
+  version: '3.1.0+1',
+);
+
+int _downloadedWaveformEstimateSize(
+  DownloadedWaveform object,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  var bytesCount = offsets.last;
+  {
+    final value = object.jsonItem;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
+  return bytesCount;
+}
+
+void _downloadedWaveformSerialize(
+  DownloadedWaveform object,
+  IsarWriter writer,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  writer.writeString(offsets[0], object.jsonItem);
+}
+
+DownloadedWaveform _downloadedWaveformDeserialize(
+  Id id,
+  IsarReader reader,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  final object = DownloadedWaveform(
+    isarId: id,
+    jsonItem: reader.readStringOrNull(offsets[0]),
+  );
+  return object;
+}
+
+P _downloadedWaveformDeserializeProp<P>(
+  IsarReader reader,
+  int propertyId,
+  int offset,
+  Map<Type, List<int>> allOffsets,
+) {
+  switch (propertyId) {
+    case 0:
+      return (reader.readStringOrNull(offset)) as P;
+    default:
+      throw IsarError('Unknown property with id $propertyId');
+  }
+}
+
+Id _downloadedWaveformGetId(DownloadedWaveform object) {
+  return object.isarId;
+}
+
+List<IsarLinkBase<dynamic>> _downloadedWaveformGetLinks(
+  DownloadedWaveform object,
+) {
+  return [];
+}
+
+void _downloadedWaveformAttach(
+  IsarCollection<dynamic> col,
+  Id id,
+  DownloadedWaveform object,
+) {}
+
+extension DownloadedWaveformQueryWhereSort
+    on QueryBuilder<DownloadedWaveform, DownloadedWaveform, QWhere> {
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterWhere>
+  anyIsarId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(const IdWhereClause.any());
+    });
+  }
+}
+
+extension DownloadedWaveformQueryWhere
+    on QueryBuilder<DownloadedWaveform, DownloadedWaveform, QWhereClause> {
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterWhereClause>
+  isarIdEqualTo(Id isarId) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.between(lower: isarId, upper: isarId),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterWhereClause>
+  isarIdNotEqualTo(Id isarId) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(
+              IdWhereClause.lessThan(upper: isarId, includeUpper: false),
+            )
+            .addWhereClause(
+              IdWhereClause.greaterThan(lower: isarId, includeLower: false),
+            );
+      } else {
+        return query
+            .addWhereClause(
+              IdWhereClause.greaterThan(lower: isarId, includeLower: false),
+            )
+            .addWhereClause(
+              IdWhereClause.lessThan(upper: isarId, includeUpper: false),
+            );
+      }
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterWhereClause>
+  isarIdGreaterThan(Id isarId, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.greaterThan(lower: isarId, includeLower: include),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterWhereClause>
+  isarIdLessThan(Id isarId, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.lessThan(upper: isarId, includeUpper: include),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterWhereClause>
+  isarIdBetween(
+    Id lowerIsarId,
+    Id upperIsarId, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.between(
+          lower: lowerIsarId,
+          includeLower: includeLower,
+          upper: upperIsarId,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+}
+
+extension DownloadedWaveformQueryFilter
+    on QueryBuilder<DownloadedWaveform, DownloadedWaveform, QFilterCondition> {
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  isarIdEqualTo(Id value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'isarId', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  isarIdGreaterThan(Id value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'isarId',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  isarIdLessThan(Id value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'isarId',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  isarIdBetween(
+    Id lower,
+    Id upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'isarId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  jsonItemIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'jsonItem'),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  jsonItemIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'jsonItem'),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  jsonItemEqualTo(String? value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'jsonItem',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  jsonItemGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'jsonItem',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  jsonItemLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'jsonItem',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  jsonItemBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'jsonItem',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  jsonItemStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'jsonItem',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  jsonItemEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'jsonItem',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  jsonItemContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'jsonItem',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  jsonItemMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'jsonItem',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  jsonItemIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'jsonItem', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterFilterCondition>
+  jsonItemIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'jsonItem', value: ''),
+      );
+    });
+  }
+}
+
+extension DownloadedWaveformQueryObject
+    on QueryBuilder<DownloadedWaveform, DownloadedWaveform, QFilterCondition> {}
+
+extension DownloadedWaveformQueryLinks
+    on QueryBuilder<DownloadedWaveform, DownloadedWaveform, QFilterCondition> {}
+
+extension DownloadedWaveformQuerySortBy
+    on QueryBuilder<DownloadedWaveform, DownloadedWaveform, QSortBy> {
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterSortBy>
+  sortByJsonItem() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'jsonItem', Sort.asc);
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterSortBy>
+  sortByJsonItemDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'jsonItem', Sort.desc);
+    });
+  }
+}
+
+extension DownloadedWaveformQuerySortThenBy
+    on QueryBuilder<DownloadedWaveform, DownloadedWaveform, QSortThenBy> {
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterSortBy>
+  thenByIsarId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'isarId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterSortBy>
+  thenByIsarIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'isarId', Sort.desc);
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterSortBy>
+  thenByJsonItem() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'jsonItem', Sort.asc);
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QAfterSortBy>
+  thenByJsonItemDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'jsonItem', Sort.desc);
+    });
+  }
+}
+
+extension DownloadedWaveformQueryWhereDistinct
+    on QueryBuilder<DownloadedWaveform, DownloadedWaveform, QDistinct> {
+  QueryBuilder<DownloadedWaveform, DownloadedWaveform, QDistinct>
+  distinctByJsonItem({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'jsonItem', caseSensitive: caseSensitive);
+    });
+  }
+}
+
+extension DownloadedWaveformQueryProperty
+    on QueryBuilder<DownloadedWaveform, DownloadedWaveform, QQueryProperty> {
+  QueryBuilder<DownloadedWaveform, int, QQueryOperations> isarIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'isarId');
+    });
+  }
+
+  QueryBuilder<DownloadedWaveform, String?, QQueryOperations>
+  jsonItemProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'jsonItem');
+    });
+  }
+}
+
 // **************************************************************************
 // IsarEmbeddedGenerator
 // **************************************************************************

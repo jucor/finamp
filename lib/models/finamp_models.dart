@@ -2806,6 +2806,30 @@ class DownloadedLyrics {
   LyricDto? _lyricDtoCached;
 }
 
+/// The waveform of a downloaded track, stored with it so that the seek bar can show it offline.
+@collection
+class DownloadedWaveform {
+  DownloadedWaveform({required this.jsonItem, required this.isarId});
+
+  factory DownloadedWaveform.fromItem({required WaveformDto item, required int isarId}) {
+    return DownloadedWaveform(isarId: isarId, jsonItem: jsonEncode(item.toJson()));
+  }
+
+  /// The integer ID used as a database key by Isar, the same as the track's [DownloadItem]
+  final Id isarId;
+
+  /// The WaveformDto as a JSON string for storage in isar.
+  /// Use [waveformDto] to retrieve.
+  final String? jsonItem;
+
+  @ignore
+  WaveformDto? get waveformDto => _waveformDtoCached ??= ((jsonItem == null)
+      ? null
+      : WaveformDto.fromJson(jsonDecode(jsonItem!) as Map<String, dynamic>));
+  @ignore
+  WaveformDto? _waveformDtoCached;
+}
+
 @HiveType(typeId: 67)
 enum PlaybackSpeedVisibility {
   @HiveField(0)

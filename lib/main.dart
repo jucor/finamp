@@ -353,7 +353,7 @@ Future<void> setupHive() async {
     compactFile.deleteSync();
   }
   final isar = await Isar.open(
-    [DownloadItemSchema, IsarTaskDataSchema, FinampUserSchema, DownloadedLyricsSchema],
+    [DownloadItemSchema, IsarTaskDataSchema, FinampUserSchema, DownloadedLyricsSchema, DownloadedWaveformSchema],
     directory: dir.path,
     name: isarDatabaseName,
     compactOnLaunch: CompactCondition(minBytes: 5 * 1024 * 1024),
