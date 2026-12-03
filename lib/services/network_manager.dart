@@ -9,6 +9,7 @@ import 'package:finamp/services/data_source_service.dart';
 import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/jellyfin_api_helper.dart';
 import 'package:finamp/services/playon_service.dart';
+import 'package:finamp/services/server_info_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
@@ -200,5 +201,8 @@ Future<void> _onConnectivityChange(List<ConnectivityResult> connections) async {
   if (connections.contains(ConnectivityResult.none)) {
     _playOnReconnectRetry?.cancel();
     GetIt.instance<PlayOnService>().closeListener();
+  } else {
+    // What the server supports, such as the Waveform plugin, is asked again on reconnecting.
+    container.invalidate(serverInfoProvider);
   }
 }

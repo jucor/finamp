@@ -2,6 +2,7 @@ import 'package:finamp/models/jellyfin_models.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/jellyfin_api_helper.dart';
+import 'package:finamp/services/waveform_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
@@ -10,7 +11,7 @@ import '../components/global_snackbar.dart';
 
 final serverInfoProviderLogger = Logger("ServerInfoProvider");
 
-enum ServerFeature { lyrics }
+enum ServerFeature { lyrics, waveform }
 
 abstract class PluginInterface {
   String get name;
@@ -81,8 +82,17 @@ final AutoDisposeFutureProviderFamily<ServerInfo?, Uri> serverInfoProvider = Fut
       serverInfoProviderLogger.finest("Fetched users for '$serverAddress': $users");
 
       //TODO implement feature and plugin detection
+      final supportedFeatures = <ServerFeature>{};
+      try {
+        // Asked of the current server only, which the API helper calls. Unknown counts as no, until asked again.
+        if (isCurrentServer && await jellyfinApiHelper.hasWaveformPlugin().timeout(WaveformFetch.timeout)) {
+          supportedFeatures.add(ServerFeature.waveform);
+        }
+      } catch (e) {
+        serverInfoProviderLogger.warning("Failed to ask '$serverAddress' whether it has the Waveform plugin:", e);
+      }
 
-      serverInfo = ServerInfo(publicServerInfo: publicInfo, users: users);
+      serverInfo = ServerInfo(publicServerInfo: publicInfo, users: users, supportedFeatures: supportedFeatures);
       serverInfoProviderLogger.fine("Server info for '$serverAddress': $serverInfo");
 
       return serverInfo;
