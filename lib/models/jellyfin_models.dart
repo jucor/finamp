@@ -3748,6 +3748,21 @@ class LyricLineCue {
   Map<String, dynamic> toJson() => _$LyricLineCueToJson(this);
 }
 
+/// A track's waveform, as served by the Waveform server plugin.
+@JsonSerializable(fieldRename: FieldRename.pascal, explicitToJson: true, anyMap: true)
+class WaveformDto {
+  WaveformDto({required this.sampleDuration, required this.samples});
+
+  /// The duration of each sample, in seconds.
+  final double sampleDuration;
+
+  /// The peak amplitude of each slice of the track, from 0 (silence) to 1 (full scale).
+  final List<double> samples;
+
+  factory WaveformDto.fromJson(Map<String, dynamic> json) => _$WaveformDtoFromJson(json);
+  Map<String, dynamic> toJson() => _$WaveformDtoToJson(this);
+}
+
 @JsonSerializable(fieldRename: FieldRename.pascal, explicitToJson: true, anyMap: true)
 @HiveType(typeId: 102)
 class PlaybackInfoRequest {

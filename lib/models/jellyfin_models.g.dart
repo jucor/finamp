@@ -4863,6 +4863,19 @@ Map<String, dynamic> _$LyricLineCueToJson(LyricLineCue instance) =>
       'End': instance.end,
     };
 
+WaveformDto _$WaveformDtoFromJson(Map json) => WaveformDto(
+  sampleDuration: (json['SampleDuration'] as num).toDouble(),
+  samples: (json['Samples'] as List<dynamic>)
+      .map((e) => (e as num).toDouble())
+      .toList(),
+);
+
+Map<String, dynamic> _$WaveformDtoToJson(WaveformDto instance) =>
+    <String, dynamic>{
+      'SampleDuration': instance.sampleDuration,
+      'Samples': instance.samples,
+    };
+
 PlaybackInfoRequest _$PlaybackInfoRequestFromJson(Map json) =>
     PlaybackInfoRequest(
       userId: json['UserId'] as String?,

@@ -854,6 +854,25 @@ final class _$JellyfinApi extends JellyfinApi {
   }
 
   @override
+  Future<Response<dynamic>> getWaveformInfo() {
+    final Uri $url = Uri.parse('/Waveform/Info');
+    final Request $request = Request('GET', $url, client.baseUrl);
+    return client.send<dynamic, dynamic>($request);
+  }
+
+  @override
+  Future<dynamic> getWaveform({required BaseItemId itemId}) async {
+    final Uri $url = Uri.parse('/Waveform/${itemId}');
+    final Request $request = Request('GET', $url, client.baseUrl);
+    final Response<dynamic> $response = await client.send<dynamic, dynamic>(
+      $request,
+      requestConverter: JsonConverter.requestFactory,
+      responseConverter: JsonConverter.responseFactory,
+    );
+    return $response.bodyOrThrow;
+  }
+
+  @override
   Future<Response<dynamic>> logout() {
     final Uri $url = Uri.parse('/Sessions/Logout');
     final Request $request = Request('POST', $url, client.baseUrl);
