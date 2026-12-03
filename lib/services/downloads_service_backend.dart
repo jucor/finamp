@@ -8,7 +8,11 @@ import 'package:chopper/chopper.dart';
 import 'package:collection/collection.dart';
 import 'package:finamp/components/global_snackbar.dart';
 import 'package:finamp/services/downloads_service.dart';
+import 'package:finamp/services/network_manager.dart';
+import 'package:finamp/services/waveform_provider.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
 import 'package:isar/isar.dart';
 import 'package:json_annotation/json_annotation.dart';
@@ -669,6 +673,9 @@ class DownloadsDeleteService {
         // delete corresponding lyrics if they exist, using the same ID
         if (_isar.downloadedLyrics.deleteSync(item.isarId)) {
           _deleteLogger.finer("Deleted lyrics for ${item.name}");
+        }
+        if (_isar.downloadedLoudness.deleteSync(item.isarId)) {
+          _deleteLogger.finer("Deleted waveform for ${item.name}");
         }
       }
     });
@@ -1672,6 +1679,57 @@ class DownloadsSyncService {
         }
       }
     });
+    // In the background, so that it never delays the downloads.
+    unawaited(downloadWaveform(downloadItem.isarId, BaseItemId(downloadItem.id)));
+  }
+
+  Future<void> _waveformFetches = Future.value();
+  final Set<int> _waveformsWaiting = {};
+
+  /// Stores the waveform of a downloaded track from the server, after the ones waiting, once; never fails.
+  Future<void> downloadWaveform(int isarId, BaseItemId itemId) {
+    if (_waveformsWaiting.add(isarId)) {
+      _waveformFetches = _waveformFetches.then((_) => _downloadWaveform(isarId, itemId));
+    }
+    return _waveformFetches;
+  }
+
+  Future<void> _downloadWaveform(int isarId, BaseItemId itemId) async {
+    _waveformsWaiting.remove(isarId);
+    try {
+      if (!_waveformsFetchable || !await GetIt.instance<ProviderContainer>().read(waveformPluginProvider.future)) {
+        return;
+      }
+      final waveform = await _jellyfinApiData.getWaveformLoudness(itemId: itemId).timeout(WaveformFetch.timeout);
+      _isar.writeTxnSync(() {
+        // The track may have been deleted while its waveform was fetched.
+        if ((_isar.downloadItems.getSync(isarId)?.state ?? DownloadItemState.notDownloaded) !=
+            DownloadItemState.notDownloaded) {
+          _isar.downloadedLoudness.putSync(DownloadedLoudness(isarId: isarId, samples: waveform));
+        }
+      });
+    } catch (e) {
+      _syncLogger.warning("Failed to download the waveform of $itemId: $e");
+    }
+  }
+
+  /// Whether waveforms can be fetched now: online, once the providers are set up, and on Wi-Fi when downloads require
+  /// it, not while the network settles after a change. Streaming is not downloading: waveformProvider still fetches the
+  /// waveforms of streamed tracks on mobile data.
+  bool get _waveformsFetchable {
+    // A repair can run at startup before the providers are set up.
+    if (FinampSettingsHelper.finampSettings.isOffline || !GetIt.instance.isRegistered<ProviderContainer>()) {
+      return false;
+    }
+    if (!FinampSettingsHelper.finampSettings.requireWifiForDownloads) {
+      return true;
+    }
+    // The app offers the setting on phones only.
+    if (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.iOS) {
+      return true;
+    }
+    final connectivity = GetIt.instance<ProviderContainer>().read(networkConnectivityProvider);
+    return !connectivity.isLoading && connectivity.value == FinampConnectivityState.localNetwork;
   }
 
   /// Prepares for downloading of a given image by filling in the path information
