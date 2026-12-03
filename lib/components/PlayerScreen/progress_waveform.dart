@@ -8,6 +8,7 @@ import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 
 import '../../models/jellyfin_models.dart';
+import '../../services/downloads_service.dart';
 import '../../services/finamp_settings_helper.dart';
 import '../../services/finamp_user_helper.dart';
 import '../../services/jellyfin_api_helper.dart';
@@ -94,11 +95,14 @@ final _waveformPluginOnServerProvider = FutureProvider.family<bool?, (String, St
   }
 });
 
-/// The waveform of a track from the server's Waveform plugin, or null if there is none to show: offline, no
-/// plugin, track not analysed yet, timeout or any other error. The seek bar then stays as it is without one.
+/// The waveform of a track, stored with its download or from the server's Waveform plugin, or null if there is none to
+/// show: offline and not downloaded, no plugin, track not analysed yet, timeout or any other error. The seek bar then
+/// stays as it is without one.
 final waveformProvider = FutureProvider.autoDispose.family<WaveformLoudnessDto?, BaseItemId>((ref, itemId) async {
-  if (ref.watch(finampSettingsProvider.isOffline)) {
-    return null;
+  // A downloaded track's waveform is stored with it, which also saves a request when online.
+  final downloaded = GetIt.instance<DownloadsService>().getWaveformDownload(itemId: itemId)?.loudnessDto;
+  if (downloaded != null || ref.watch(finampSettingsProvider.isOffline)) {
+    return downloaded;
   }
   try {
     if (await ref.watch(waveformPluginProvider.future) != true) {
