@@ -10,6 +10,7 @@ import 'package:finamp/models/finamp_models.dart';
 import 'package:finamp/models/jellyfin_models.dart';
 import 'package:finamp/services/current_track_metadata_provider.dart';
 import 'package:finamp/services/downloads_service.dart';
+import 'package:finamp/services/downloads_service_backend.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/jellyfin_api.dart';
@@ -38,9 +39,22 @@ final _waveform = [-70.0, -9.5, -21.25];
 /// The waveform stored with the downloaded track, different from the server's.
 final _downloadedWaveform = [-16.5, -42.0, -8.25, -27.75];
 
+/// Records the network the app is on each time it fetches the missing waveforms.
+class FixtureSyncBuffer extends Fake implements DownloadsSyncService {
+  final fills = <AsyncValue<FinampConnectivityState>>[];
+
+  @override
+  Future<void> downloadMissingWaveforms() async {
+    fills.add(GetIt.instance<ProviderContainer>().read(networkConnectivityProvider));
+  }
+}
+
 /// Holds [downloaded] as the stored waveform of [_trackId], if not null.
 class FixtureDownloads extends Fake implements DownloadsService {
   FixtureDownloads([this.downloaded, this.damaged = false]);
+
+  @override
+  final FixtureSyncBuffer syncBuffer = FixtureSyncBuffer();
 
   final List<double>? downloaded;
 
@@ -527,7 +541,9 @@ void main() {
       expect(failures.failures, isEmpty);
     });
 
-    testWidgets('asks again whether the server has the Waveform plugin on reconnecting', (tester) async {
+    testWidgets('on reconnecting, asks again whether the server has the plugin and fetches the missing waveforms', (
+      tester,
+    ) async {
       final answers = [() async => throw const SocketException('fixture: network unreachable'), _hasPlugin];
       final api = FixtureApi(() async => _waveform, pluginAnswer: () => answers.removeAt(0)());
       final container = await _container(api);
@@ -550,6 +566,13 @@ void main() {
       await tester.pump(_rebuild * 2);
       expect(api.pluginAsked, 2);
       expect(subscription.read().valueOrNull, same(_waveform));
+
+      // And the missing waveforms, each time the network settles on a usable connection.
+      final fills = (GetIt.instance<DownloadsService>() as FixtureDownloads).syncBuffer.fills;
+      expect(
+        [for (final fill in fills) (fill.isLoading, fill.value)],
+        [(false, FinampConnectivityState.localNetwork), (false, FinampConnectivityState.localNetwork)],
+      );
     });
 
     testWidgets('asks again once the network has settled, however often it changed', (tester) async {
