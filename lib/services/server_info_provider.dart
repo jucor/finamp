@@ -10,7 +10,10 @@ import '../components/global_snackbar.dart';
 
 final serverInfoProviderLogger = Logger("ServerInfoProvider");
 
-enum ServerFeature { lyrics }
+/// How long to wait for the Waveform plugin's answer, so that the server info never waits longer for it.
+const _waveformPluginTimeout = Duration(seconds: 5);
+
+enum ServerFeature { lyrics, waveform }
 
 abstract class PluginInterface {
   String get name;
@@ -42,10 +45,15 @@ final AutoDisposeFutureProviderFamily<ServerInfo?, Uri> serverInfoProvider = Fut
     .family<ServerInfo?, Uri>((ref, serverAddress) async {
       final jellyfinApiHelper = GetIt.instance<JellyfinApiHelper>();
 
-      final currentUserInfo = ref.watch(FinampUserHelper.finampCurrentUserProvider);
+      // Not again when the network automation only switches between the server's local and public addresses.
+      final currentLogin = ref.watch(
+        FinampUserHelper.finampCurrentUserProvider.select(
+          (user) => (id: user?.id, publicAddress: user?.publicAddress, localAddress: user?.localAddress),
+        ),
+      );
       final bool isCurrentServer = [
-        currentUserInfo?.publicAddress,
-        currentUserInfo?.localAddress,
+        currentLogin.publicAddress,
+        currentLogin.localAddress,
       ].contains(serverAddress.toString());
       ServerInfo serverInfo;
       serverInfoProviderLogger.finer("Fetching server info for '$serverAddress'");
@@ -67,7 +75,8 @@ final AutoDisposeFutureProviderFamily<ServerInfo?, Uri> serverInfoProvider = Fut
         }
       } catch (e) {
         serverInfoProviderLogger.severe("Failed to fetch public server info for '$serverAddress':", e);
-        return null;
+        // The last known info stands, as offline.
+        return ref.state.value;
       }
       serverInfoProviderLogger.finest("Fetched public server info for '$serverAddress': publicInfo");
 
@@ -81,8 +90,20 @@ final AutoDisposeFutureProviderFamily<ServerInfo?, Uri> serverInfoProvider = Fut
       serverInfoProviderLogger.finest("Fetched users for '$serverAddress': $users");
 
       //TODO implement feature and plugin detection
+      final supportedFeatures = <ServerFeature>{};
+      try {
+        // Under the server's public address only, which the waveforms ask about whichever address is in use.
+        if (serverAddress == Uri.tryParse(currentLogin.publicAddress ?? '') &&
+            await jellyfinApiHelper.hasWaveformPlugin().timeout(_waveformPluginTimeout)) {
+          supportedFeatures.add(ServerFeature.waveform);
+        }
+      } catch (e) {
+        serverInfoProviderLogger.warning("Failed to ask '$serverAddress' whether it has the Waveform plugin:", e);
+        // The last answer stands.
+        supportedFeatures.addAll(ref.state.value?.supportedFeatures ?? {});
+      }
 
-      serverInfo = ServerInfo(publicServerInfo: publicInfo, users: users);
+      serverInfo = ServerInfo(publicServerInfo: publicInfo, users: users, supportedFeatures: supportedFeatures);
       serverInfoProviderLogger.fine("Server info for '$serverAddress': $serverInfo");
 
       return serverInfo;
