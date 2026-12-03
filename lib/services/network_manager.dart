@@ -79,10 +79,13 @@ Future<void> startNetworkAutomation() async {
     // from mobile data to Wi-Fi where the selected URL may not change.
     if (state != FinampConnectivityState.none) {
       _schedulePlayOnReconnect();
-      // Once the network has settled after a change, what the server supports, such as the Waveform plugin, is asked
-      // again.
-      if (!value.isLoading && (previous?.hasValue ?? false)) {
-        container.invalidate(serverInfoProvider);
+      if (!value.isLoading) {
+        // Once the network has settled: after a change, what the server supports, such as the Waveform plugin, is
+        // asked again, and the waveforms that had to wait, for Wi-Fi for instance, are fetched.
+        if (previous?.hasValue ?? false) {
+          container.invalidate(serverInfoProvider);
+        }
+        unawaited(_downloadMissingWaveforms(container));
       }
     }
   }, fireImmediately: true);
@@ -94,6 +97,18 @@ int _getDownloads() {
   return downloadsService.downloadCounts['sync']! +
       downloadsService.downloadStatuses[DownloadItemState.enqueued]! +
       downloadsService.downloadStatuses[DownloadItemState.downloading]!;
+}
+
+/// Fetches the waveforms that had to wait, once the server info, which tells whether the server has the Waveform plugin,
+/// has come: while it is asked again, waveformPluginProvider keeps its last answer.
+Future<void> _downloadMissingWaveforms(ProviderContainer container) async {
+  // Under the server's public address, where the plugin is asked about.
+  final address = container.read(FinampUserHelper.finampCurrentUserProvider)?.publicAddress;
+  final server = address == null ? null : Uri.tryParse(address);
+  if (server != null && container.exists(serverInfoProvider(server))) {
+    await container.read(serverInfoProvider(server).future);
+  }
+  await GetIt.instance<DownloadsService>().syncBuffer.downloadMissingWaveforms();
 }
 
 Future<void> _reconnectPlayOnService() async {
