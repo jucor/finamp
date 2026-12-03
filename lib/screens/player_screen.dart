@@ -8,6 +8,7 @@ import 'package:finamp/components/PlayerScreen/control_area.dart';
 import 'package:finamp/components/PlayerScreen/player_screen_album_image.dart';
 import 'package:finamp/components/PlayerScreen/player_screen_appbar_title.dart';
 import 'package:finamp/components/PlayerScreen/player_split_screen_scaffold.dart';
+import 'package:finamp/components/PlayerScreen/progress_waveform.dart';
 import 'package:finamp/components/PlayerScreen/queue_button.dart';
 import 'package:finamp/components/PlayerScreen/queue_list.dart';
 import 'package:finamp/components/PlayerScreen/track_name_content.dart';
@@ -26,6 +27,7 @@ import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/music_player_background_task.dart';
 import 'package:finamp/services/queue_service.dart';
 import 'package:finamp/services/theme_provider.dart';
+import 'package:finamp/services/waveform_provider.dart';
 import 'package:finamp/utils/platform_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -519,7 +521,10 @@ enum PlayerHideable {
   loopShuffleButtons(96, 0, 0, []),
   unhideableElements(144, 165, 0, [21.6, 14, 14]),
   controlsPaddingSmall(0, 8, 2, []),
-  controlsPaddingBig(0, 12, 1, []);
+  controlsPaddingBig(0, 12, 1, []),
+  // The space around a waveform: the normal slider's blank space above and below, and controlsPaddingSmall's 8 on each
+  // side. The first to go when the screen is short.
+  waveformSpacing(0, ProgressWaveform.spaceAbove + ProgressWaveform.spaceBelow + 2 * 8, 1, []);
 
   // The width/height added to the overall player screen when this item is shown.
   // Calculated by shrinking player screen control area until overflow both with
@@ -544,6 +549,7 @@ enum PlayerHideable {
 /// Controls what elements of the player screen are shown/hidden.
 class PlayerHideableController {
   final verticalHideOrder = [
+    PlayerHideable.waveformSpacing,
     PlayerHideable.controlsPaddingBig,
     PlayerHideable.bigPlayButton,
     PlayerHideable.bottomActions,
@@ -558,6 +564,7 @@ class PlayerHideableController {
   Size? _album;
   bool? _useLandscape;
   TextScaler? _textScale;
+  bool _showWaveform = false;
 
   /// Update player screen hidden elements based on usable area in portrait mode.
   void _updateLayoutPortrait(Size size, WidgetRef ref) {
@@ -606,6 +613,10 @@ class PlayerHideableController {
     _updateLayoutFromWidth(maxControlsWidth);
 
     var maxHeight = size.height;
+    // The space around a waveform goes first.
+    if (_getSize().height >= maxHeight) {
+      _visible.remove(PlayerHideable.waveformSpacing);
+    }
     // Prevent allocating extra space between 50% and maxControlsWidth if we're just
     // going to shrink the play button anyway.
     if (_getSize().height >= maxHeight) {
@@ -651,6 +662,8 @@ class PlayerHideableController {
   void setSize(Size size, Orientation screenOrientation, WidgetRef ref) {
     _reset(ref);
     assert(_target == null && _album == null && _useLandscape == null);
+    // The space around a waveform, the first thing given up, does not decide the orientation.
+    final waveformSpacing = _visible.remove(PlayerHideable.waveformSpacing);
     // Estimate control height as average of min and max
     var controlsSize = Size(
       PlayerHideable.unhideableElements.width,
@@ -663,6 +676,9 @@ class PlayerHideableController {
       _useLandscape = screenOrientation == Orientation.landscape;
     } else {
       _useLandscape = landscapeAlbum > portraitAlbum;
+    }
+    if (waveformSpacing) {
+      _visible.add(PlayerHideable.waveformSpacing);
     }
     if (_useLandscape!) {
       _updateLayoutLandscape(size, ref);
@@ -677,13 +693,18 @@ class PlayerHideableController {
     _album = null;
     _useLandscape = null;
     _textScale = MediaQuery.textScalerOf(ref.context);
+    _showWaveform = ref.watch(currentTrackWaveformProvider) != null;
     _visible = List.from(PlayerHideable.values);
+    if (!_showWaveform) {
+      _visible.remove(PlayerHideable.waveformSpacing);
+    }
     if (ref.watch(finampSettingsProvider.hidePlayerBottomActions)) {
       _visible.remove(PlayerHideable.bottomActions);
     }
     if (ref.watch(finampSettingsProvider.suppressPlayerPadding)) {
       _visible.remove(PlayerHideable.controlsPaddingSmall);
       _visible.remove(PlayerHideable.controlsPaddingBig);
+      _visible.remove(PlayerHideable.waveformSpacing);
     }
     if (!ref.watch(finampSettingsProvider.featureChipsConfiguration).enabled) {
       _visible.remove(PlayerHideable.features);
@@ -702,6 +723,10 @@ class PlayerHideableController {
     double width = 0;
     for (var element in _visible) {
       height += element.height;
+      // Taller with a waveform, beside which the times' text adjustment below leaves room to spare.
+      if (element == PlayerHideable.progressSlider && _showWaveform) {
+        height += ProgressWaveform.extraHeight;
+      }
 
       if (_textScale != null) {
         for (final text in element.textHeight) {
