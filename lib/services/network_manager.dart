@@ -79,10 +79,13 @@ Future<void> startNetworkAutomation() async {
     // from mobile data to Wi-Fi where the selected URL may not change.
     if (state != FinampConnectivityState.none) {
       _schedulePlayOnReconnect();
-      // Once the network has settled after a change, what the server supports, such as the Waveform plugin, is asked
-      // again.
-      if (!value.isLoading && (previous?.hasValue ?? false)) {
-        container.invalidate(serverInfoProvider);
+      if (!value.isLoading) {
+        // Once the network has settled: after a change, what the server supports, such as the Waveform plugin, is
+        // asked again, and the waveforms that had to wait, for Wi-Fi for instance, are fetched.
+        if (previous?.hasValue ?? false) {
+          container.invalidate(serverInfoProvider);
+        }
+        unawaited(GetIt.instance<DownloadsService>().syncBuffer.downloadMissingWaveforms());
       }
     }
   }, fireImmediately: true);
