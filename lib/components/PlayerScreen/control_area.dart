@@ -28,10 +28,10 @@ class ControlArea extends StatelessWidget {
                 "${GlobalShortcuts.getDisplay(SeekBackwardIntent)}",
               ),
               triggerMode: TooltipTriggerMode.tap,
-              child: const ProgressSlider(),
+              child: ProgressSlider(spaceAroundWaveform: controller.shouldShow(PlayerHideable.waveformSpacing)),
             )
           else
-            const ProgressSlider(),
+            ProgressSlider(spaceAroundWaveform: controller.shouldShow(PlayerHideable.waveformSpacing)),
         PlayerButtons(controller),
       ],
     );
