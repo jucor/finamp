@@ -3748,6 +3748,24 @@ class LyricLineCue {
   Map<String, dynamic> toJson() => _$LyricLineCueToJson(this);
 }
 
+/// A track's loudness over time, as served by the Waveform server plugin, from which its waveform is drawn.
+@JsonSerializable(fieldRename: FieldRename.pascal, explicitToJson: true, anyMap: true)
+class WaveformLoudnessDto {
+  WaveformLoudnessDto({required this.sampleDuration, required this.windowDuration, required this.samples});
+
+  /// The duration of each slice of the track, one sample each, in seconds.
+  final double sampleDuration;
+
+  /// The duration of the audio measured around each slice, in seconds.
+  final double windowDuration;
+
+  /// The loudness of each slice of the track, in LUFS: EBU R128's momentary loudness, -70 for silence.
+  final List<double> samples;
+
+  factory WaveformLoudnessDto.fromJson(Map<String, dynamic> json) => _$WaveformLoudnessDtoFromJson(json);
+  Map<String, dynamic> toJson() => _$WaveformLoudnessDtoToJson(this);
+}
+
 @JsonSerializable(fieldRename: FieldRename.pascal, explicitToJson: true, anyMap: true)
 @HiveType(typeId: 102)
 class PlaybackInfoRequest {
