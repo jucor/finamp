@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'feature_chips.dart';
 import 'player_buttons.dart';
 import 'progress_slider.dart';
+import 'progress_waveform.dart';
 
 class ControlArea extends StatelessWidget {
   const ControlArea(this.controller, {super.key});
@@ -20,6 +21,9 @@ class ControlArea extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (controller.shouldShow(PlayerHideable.features)) const FeatureChips(),
+        // Around a waveform, the normal slider's blank space and the player's small padding.
+        if (controller.shouldShow(PlayerHideable.waveformSpacing))
+          SizedBox(height: ProgressWaveform.spaceAbove + PlayerHideable.controlsPaddingSmall.height),
         if (controller.shouldShow(PlayerHideable.progressSlider))
           if (isDesktop)
             Tooltip(
@@ -28,10 +32,12 @@ class ControlArea extends StatelessWidget {
                 "${GlobalShortcuts.getDisplay(SeekBackwardIntent)}",
               ),
               triggerMode: TooltipTriggerMode.tap,
-              child: const ProgressSlider(),
+              child: ProgressSlider(compactWaveform: !controller.shouldShow(PlayerHideable.waveformSpacing)),
             )
           else
-            const ProgressSlider(),
+            ProgressSlider(compactWaveform: !controller.shouldShow(PlayerHideable.waveformSpacing)),
+        if (controller.shouldShow(PlayerHideable.waveformSpacing))
+          SizedBox(height: ProgressWaveform.spaceBelow + PlayerHideable.controlsPaddingSmall.height),
         PlayerButtons(controller),
       ],
     );
