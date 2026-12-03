@@ -12,7 +12,8 @@ import 'package:logging/logging.dart';
 /// The tunables of fetching the waveforms, except how long the server info waits for the plugin's answer (in
 /// server_info_provider.dart). Those of their drawing are in ProgressWaveform.
 abstract final class WaveformFetch {
-  /// How long to wait for the server's waveform before keeping the normal seek bar.
+  /// How long to wait for the server's waveform before keeping the normal seek bar, or a downloaded track without one,
+  /// and, for a download, for its answer on whether it has the Waveform plugin.
   static const timeout = Duration(seconds: 5);
 
   /// Upcoming tracks whose waveform is fetched ahead.
