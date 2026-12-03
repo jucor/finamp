@@ -2806,6 +2806,41 @@ class DownloadedLyrics {
   LyricDto? _lyricDtoCached;
 }
 
+/// The loudness of a downloaded track, kept for its waveform offline, or when the server last had none for it.
+@collection
+class DownloadedLoudness {
+  DownloadedLoudness({required this.isarId, this.tenths, this.missingAt});
+
+  /// The loudness of [item] in tenths of a LUFS on 16 bits: exactly the server's, in a third of its JSON's room.
+  factory DownloadedLoudness.fromItem({required WaveformLoudnessDto item, required int isarId}) {
+    final tenths = ByteData(2 * item.samples.length);
+    for (var i = 0; i < item.samples.length; i++) {
+      tenths.setInt16(2 * i, (item.samples[i] * 10).round(), Endian.little);
+    }
+    return DownloadedLoudness(isarId: isarId, tenths: tenths.buffer.asUint8List());
+  }
+
+  /// The integer ID used as a database key by Isar, the same as the track's [DownloadItem]
+  final Id isarId;
+
+  /// The loudness of each 0.1 s in tenths of a LUFS, as 16-bit little-endian integers, or null without one.
+  final List<byte>? tenths;
+
+  /// When the server last had no loudness for the track, for a track kept without one.
+  final DateTime? missingAt;
+
+  @ignore
+  WaveformLoudnessDto? get loudnessDto {
+    if (tenths == null) {
+      return null;
+    }
+    final bytes = ByteData.sublistView(Uint8List.fromList(tenths!));
+    return WaveformLoudnessDto(
+      samples: [for (var i = 0; i < tenths!.length; i += 2) bytes.getInt16(i, Endian.little) / 10],
+    );
+  }
+}
+
 @HiveType(typeId: 67)
 enum PlaybackSpeedVisibility {
   @HiveField(0)
