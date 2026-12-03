@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:math';
 
+import 'package:collection/collection.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
@@ -21,6 +24,21 @@ abstract final class ProgressWaveform {
 
   /// Upcoming tracks whose waveform is fetched ahead while the player is open.
   static const prefetchedTracks = 1;
+
+  /// Height of the seek bar when it shows a waveform, with the times on either side.
+  static const height = 48.0;
+
+  /// Horizontal distance between two points of the silhouette.
+  static const pointSpacing = 2.0;
+
+  /// Peaks averaged on each side of a point to smooth the silhouette.
+  static const smoothingRadius = 1;
+
+  /// Height of the silhouette where the track is silent, so that the played part stays visible.
+  static const minHeight = 2.0;
+
+  /// Thickness of the line across the middle of the waveform.
+  static const centreLineWidth = 1.0;
 }
 
 /// Whether the server has the Waveform plugin.  No waveform is requested until it says yes, so that servers without the
@@ -96,3 +114,116 @@ final upcomingWaveformsProvider = Provider.autoDispose<void>((ref) {
     ref.listen(waveformProvider(track.baseItemId), (_, _) {});
   }
 });
+
+/// Reduces [samples] to at most [count] peaks, each the loudest sample of its slice of the track, then smooths
+/// them with a moving average over [smoothingRadius] peaks on each side. Values are clamped to 0..1.
+List<double> waveformPeaks(List<double> samples, int count, {int smoothingRadius = ProgressWaveform.smoothingRadius}) {
+  final slices = min(count, samples.length);
+  final peaks = [
+    for (var i = 0; i < slices; i++)
+      samples.sublist(i * samples.length ~/ slices, (i + 1) * samples.length ~/ slices).reduce(max).clamp(0.0, 1.0),
+  ];
+  return [
+    for (var i = 0; i < slices; i++)
+      [for (var j = i - smoothingRadius; j <= i + smoothingRadius; j++) peaks[j.clamp(0, slices - 1)]].sum /
+          (2 * smoothingRadius + 1),
+  ];
+}
+
+/// The waveform of a track with [slider] on top of it: the slider, its track and thumb hidden, still handles seeking
+/// and semantics, while the waveform shows the progress.
+class WaveformSlider extends StatelessWidget {
+  const WaveformSlider({super.key, required this.samples, required this.progress, required this.slider});
+
+  final List<double> samples;
+
+  /// The fraction of the track already played, from 0 to 1.
+  final double progress;
+
+  final Widget slider;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: ProgressWaveform.height,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: WaveformPainter(
+                samples: samples,
+                progress: progress,
+                // The colours of the slider's active and inactive tracks
+                playedColor: SliderTheme.of(context).activeTrackColor ?? Theme.of(context).colorScheme.primary,
+                unplayedColor: IconTheme.of(context).color!.withValues(alpha: 0.35),
+              ),
+            ),
+          ),
+          slider,
+        ],
+      ),
+    );
+  }
+}
+
+/// Paints a waveform as a silhouette mirrored around a thin centre line, the part already played in
+/// [playedColor] and the rest in [unplayedColor].
+class WaveformPainter extends CustomPainter {
+  WaveformPainter({
+    required this.samples,
+    required this.progress,
+    required this.playedColor,
+    required this.unplayedColor,
+  });
+
+  final List<double> samples;
+
+  /// The fraction of the track already played, from 0 to 1.
+  final double progress;
+
+  final Color playedColor;
+  final Color unplayedColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final peaks = waveformPeaks(samples, (size.width / ProgressWaveform.pointSpacing).floor() + 1);
+    final centre = size.height / 2;
+    final silhouette = Path();
+    if (peaks.length > 1) {
+      double x(int i) => i * size.width / (peaks.length - 1);
+      double halfHeight(int i) => max(ProgressWaveform.minHeight, peaks[i] * size.height) / 2;
+      silhouette.moveTo(x(0), centre - halfHeight(0));
+      for (var i = 1; i < peaks.length; i++) {
+        silhouette.lineTo(x(i), centre - halfHeight(i));
+      }
+      for (var i = peaks.length - 1; i >= 0; i--) {
+        silhouette.lineTo(x(i), centre + halfHeight(i));
+      }
+      silhouette.close();
+    }
+    final playedWidth = progress.clamp(0.0, 1.0) * size.width;
+    canvas
+      ..save()
+      ..clipRect(Rect.fromLTRB(0, 0, playedWidth, size.height))
+      ..drawPath(silhouette, Paint()..color = playedColor)
+      ..restore()
+      ..save()
+      ..clipRect(Rect.fromLTRB(playedWidth, 0, size.width, size.height))
+      ..drawPath(silhouette, Paint()..color = unplayedColor)
+      ..restore()
+      ..drawLine(
+        Offset(0, centre),
+        Offset(size.width, centre),
+        Paint()
+          ..color = unplayedColor
+          ..strokeWidth = ProgressWaveform.centreLineWidth,
+      );
+  }
+
+  @override
+  bool shouldRepaint(WaveformPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      !identical(oldDelegate.samples, samples) ||
+      oldDelegate.playedColor != playedColor ||
+      oldDelegate.unplayedColor != unplayedColor;
+}

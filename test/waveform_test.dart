@@ -417,4 +417,40 @@ void main() {
     await pumpEventQueue();
     expect(requested(), ['playing-now', 'next-1', 'next-2', 'played-next']);
   });
+
+  group('waveformPeaks', () {
+    test('keeps the loudest sample of each slice', () {
+      expect(waveformPeaks([0.1, 0.9, 0.2, 0.4, 0.3, 0.8, 0.0, 0.6], 4, smoothingRadius: 0), [0.9, 0.4, 0.8, 0.6]);
+    });
+
+    test('puts every sample in a slice when they do not divide evenly', () {
+      expect(waveformPeaks([0.5, 0.1, 0.2, 0.7, 0.3, 0.4, 0.6], 3, smoothingRadius: 0), [0.5, 0.7, 0.6]);
+    });
+
+    test('averages each peak with its neighbours', () {
+      expect(
+        waveformPeaks([0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0], 7, smoothingRadius: 2),
+        _closeToAll([0.2, 0.2, 0.2, 0.2, 0.2, 0.0, 0.0]),
+      );
+    });
+
+    test('repeats the first and last peaks when averaging at the edges', () {
+      expect(waveformPeaks([1.0, 0.0, 0.0, 0.0], 4, smoothingRadius: 2), _closeToAll([0.6, 0.4, 0.2, 0.0]));
+    });
+
+    test('keeps every sample when there are fewer than asked for', () {
+      expect(waveformPeaks([0.25, 0.5], 10, smoothingRadius: 0), [0.25, 0.5]);
+    });
+
+    test('clamps values outside 0..1', () {
+      expect(waveformPeaks([1.5, -0.5], 2, smoothingRadius: 0), [1.0, 0.0]);
+    });
+
+    test('gives nothing for no samples', () {
+      expect(waveformPeaks([], 5, smoothingRadius: 2), isEmpty);
+    });
+  });
 }
+
+Matcher _closeToAll(List<double> expected) =>
+    pairwiseCompare<double, double>(expected, (expected, actual) => (expected - actual).abs() < 1e-9, 'within 1e-9 of');
