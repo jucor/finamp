@@ -1137,6 +1137,47 @@ class JellyfinApiHelper {
     return LyricDto.fromJson(response as Map<String, dynamic>);
   }
 
+  /// Whether the server has the Waveform plugin, by [waveformPluginAnswer]; throws while it cannot tell.
+  Future<bool> hasWaveformPlugin() async {
+    assert(_verifyCallable());
+    final response = await jellyfinApi.getWaveformInfo();
+    return waveformPluginAnswer(response) ??
+        (throw StateError("No answer about the Waveform plugin: status ${response.statusCode}"));
+  }
+
+  /// Whether [response] comes from a Waveform plugin that serves loudness, or null for a failing session or server.
+  static bool? waveformPluginAnswer(Response<dynamic> response) {
+    if (const [401, 403, 408, 429].contains(response.statusCode) || response.statusCode >= 500) {
+      return null;
+    }
+    if (response.statusCode != 200) {
+      return false;
+    }
+    try {
+      final info = jsonDecode(response.bodyString);
+      return info is Map && info["SampleDuration"] is num && info["LoudnessWindowDuration"] is num;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  /// Gets a track's loudness, by [waveformLoudnessAnswer].
+  Future<WaveformLoudnessDto?> getWaveformLoudness({required BaseItemId itemId}) async {
+    assert(_verifyCallable());
+    return waveformLoudnessAnswer(await jellyfinApi.getWaveformLoudness(itemId: itemId));
+  }
+
+  /// A track's loudness from [response], or null when the server has none (404); throws on any other failure.
+  static WaveformLoudnessDto? waveformLoudnessAnswer(Response<dynamic> response) {
+    if (response.statusCode == 404) {
+      return null;
+    }
+    if (!response.isSuccessful) {
+      throw StateError("No answer about the loudness: status ${response.statusCode}");
+    }
+    return WaveformLoudnessDto.fromJson(response.body as Map<String, dynamic>);
+  }
+
   /// Removes the current user from the DB and revokes the token on Jellyfin
   Future<void> logoutCurrentUser() async {
     Response<dynamic>? response;
