@@ -1,10 +1,171 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:audio_service/audio_service.dart';
 import 'package:chopper/chopper.dart';
+import 'package:finamp/models/finamp_models.dart';
 import 'package:finamp/models/jellyfin_models.dart';
+import 'package:finamp/services/current_track_metadata_provider.dart';
+import 'package:finamp/services/finamp_settings_helper.dart';
+import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/jellyfin_api.dart';
 import 'package:finamp/services/jellyfin_api_helper.dart';
+import 'package:finamp/services/queue_service.dart';
+import 'package:finamp/services/waveform_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+const _trackId = BaseItemId('waveform-fixture-track');
+
+/// Long enough for the providers to update after a change: in the tests' fake time, a pump of no duration does not let
+/// Riverpod rebuild the providers that depend on what changed.
+const _rebuild = Duration(milliseconds: 1);
+
+final _waveform = [-70.0, -9.5, -21.25];
+
+/// Answers every waveform request with [answer], and records the requested ids. Answers [pluginAnswer] when asked
+/// whether the server has the Waveform plugin, and counts how many times it was asked.
+class FixtureApi extends Fake implements JellyfinApiHelper {
+  FixtureApi(this.answer, {this.pluginAnswer = _hasPlugin});
+
+  final Future<List<double>> Function() answer;
+  final Future<bool> Function() pluginAnswer;
+  final requested = <BaseItemId>[];
+  var pluginAsked = 0;
+
+  @override
+  Future<bool> hasWaveformPlugin() {
+    pluginAsked++;
+    return pluginAnswer();
+  }
+
+  @override
+  Future<List<double>> getWaveformLoudness({required BaseItemId itemId}) {
+    requested.add(itemId);
+    return answer();
+  }
+}
+
+Future<bool> _hasPlugin() async => true;
+
+/// The user logged in, by default with [_user]'s values.
+final _currentUser = StateProvider<FinampUser?>((ref) => _user());
+
+FinampUser _user({String id = 'waveform-fixture-user', bool isLocal = false}) => FinampUser(
+  id: id,
+  publicAddress: 'https://waveform-fixture.server',
+  localAddress: 'http://192.0.2.10:8096',
+  preferLocalNetwork: true,
+  isLocal: isLocal,
+  accessToken: 'waveform-fixture-token',
+  serverId: 'waveform-fixture-server',
+);
+
+FinampQueueItem _queueItem(String id) {
+  final item = BaseItemDto(id: BaseItemId(id), name: id, type: 'Audio');
+  return FinampQueueItem(
+    item: MediaItem(id: id, title: id, extras: {'itemJson': item.toJson()}),
+    source: QueueItemSource.fromBaseItem(item),
+  );
+}
+
+/// A queue playing [current], with [next] after it.
+class FixtureQueue extends Fake implements QueueService {
+  FixtureQueue(this.current, this.next);
+
+  FinampQueueItem current;
+  final List<FinampQueueItem> next;
+
+  FinampQueueInfo get info => FinampQueueInfo(
+    id: 'waveform-fixture-queue',
+    previousTracks: [],
+    currentTrack: current,
+    nextUp: [],
+    queue: [...next],
+    source: current.source,
+    saveState: SavedQueueState.init,
+    sourceLibrary: null,
+  );
+
+  @override
+  List<FinampQueueItem> peekQueue({int? next, int previous = 0, bool current = false}) => [
+    if (current) this.current,
+    ...this.next.take(next ?? this.next.length),
+  ];
+}
+
+FinampSettings _settings({required bool isOffline}) => FinampSettings(
+  downloadLocations: [],
+  downloadLocationsMap: {},
+  tabSortBy: {},
+  tabSortOrder: {},
+  homeScreenConfiguration: const FinampHomeScreenConfiguration(actions: [], sections: []),
+  gridImageSize: 160,
+  homeScreenImageSize: 160,
+  deviceId: 'waveform-test',
+  isOffline: isOffline,
+);
+
+/// Records the errors of the providers, which the app shows to the user (FinampProviderObserver).
+class FailureRecorder extends ProviderObserver {
+  final failures = <Object>[];
+
+  @override
+  void providerDidFail(
+    ProviderBase<Object?> provider,
+    Object error,
+    StackTrace stackTrace,
+    ProviderContainer container,
+  ) {
+    failures.add(error);
+  }
+}
+
+/// The providers, with [api] as the server, their errors recorded by [failures].
+Future<ProviderContainer> _container(FixtureApi api, {bool isOffline = false, FailureRecorder? failures}) async {
+  GetIt.instance.registerSingleton<JellyfinApiHelper>(api);
+  addTearDown(GetIt.instance.reset);
+  final container = ProviderContainer(
+    overrides: [
+      finampSettingsProvider.overrideWith((ref) => Stream.value(_settings(isOffline: isOffline))),
+      FinampUserHelper.finampCurrentUserProvider.overrideWith((ref) => ref.watch(_currentUser)),
+    ],
+    observers: failures == null ? const [] : [failures],
+  );
+  addTearDown(container.dispose);
+  await container.read(finampSettingsProvider.future);
+  return container;
+}
+
+/// Reads [waveformProvider] for [_trackId] after [wait], with [api] as the server.
+Future<AsyncValue<List<double>?>> _readWaveform(
+  WidgetTester tester,
+  FixtureApi api, {
+  bool isOffline = false,
+  Duration wait = Duration.zero,
+}) async {
+  final container = await _container(api, isOffline: isOffline);
+  final subscription = container.listen(waveformProvider(_trackId), (_, _) {});
+  await tester.pump(wait);
+  return subscription.read();
+}
+
+/// Reads [currentTrackWaveformProvider] while [_trackId] plays, its waveform being [waveform].
+Future<List<double>?> _readCurrentWaveform(List<double> waveform) async {
+  final container = ProviderContainer(
+    overrides: [
+      currentTrackProvider.overrideWith((ref) => Stream.value(_queueItem(_trackId.raw))),
+      waveformProvider.overrideWith((ref, itemId) async => itemId == _trackId ? waveform : null),
+    ],
+  );
+  addTearDown(container.dispose);
+  final subscription = container.listen(currentTrackWaveformProvider, (_, _) {});
+  await pumpEventQueue();
+  return subscription.read();
+}
 
 void main() {
   test('asks the server plugin for the loudness of a track', () async {
@@ -70,4 +231,171 @@ void main() {
       },
     );
   }
+
+  group('currentTrackWaveformProvider', () {
+    test('gives the waveform of the track playing now', () async {
+      expect(await _readCurrentWaveform(_waveform), same(_waveform));
+    });
+
+    for (final (description, samples) in [
+      ('no sample', <double>[]),
+      ('a single sample', [-18.5]),
+    ]) {
+      test('gives null for a waveform with $description, which cannot be drawn', () async {
+        expect(await _readCurrentWaveform(samples), isNull);
+      });
+    }
+  });
+
+  group('waveformProvider', () {
+    testWidgets('gives the server waveform of the track', (tester) async {
+      final api = FixtureApi(() async => _waveform);
+
+      final waveform = await _readWaveform(tester, api);
+
+      expect(api.requested, [_trackId]);
+      expect(waveform.valueOrNull, same(_waveform));
+    });
+
+    testWidgets('gives null instead of an error when the request fails', (tester) async {
+      final api = FixtureApi(() async => throw const SocketException('fixture: connection reset'));
+
+      final waveform = await _readWaveform(tester, api);
+
+      expect(waveform, const AsyncData<List<double>?>(null));
+    });
+
+    testWidgets('gives null when the server does not answer in time', (tester) async {
+      final api = FixtureApi(() => Completer<List<double>>().future);
+
+      final waveform = await _readWaveform(tester, api, wait: WaveformFetch.timeout + const Duration(milliseconds: 1));
+
+      expect(waveform, const AsyncData<List<double>?>(null));
+    });
+
+    testWidgets('does not ask the server when offline', (tester) async {
+      final api = FixtureApi(() async => _waveform);
+
+      final waveform = await _readWaveform(tester, api, isOffline: true);
+
+      expect(api.pluginAsked, 0);
+      expect(api.requested, isEmpty);
+      expect(waveform, const AsyncData<List<double>?>(null));
+    });
+
+    testWidgets('asks the server once whether it has the Waveform plugin, for every track', (tester) async {
+      final api = FixtureApi(() async => _waveform);
+      final container = await _container(api);
+
+      container.listen(waveformProvider(_trackId), (_, _) {});
+      container.listen(waveformProvider(const BaseItemId('waveform-fixture-other-track')), (_, _) {});
+      await tester.pump();
+
+      expect(api.pluginAsked, 1);
+      expect(api.requested, [_trackId, const BaseItemId('waveform-fixture-other-track')]);
+    });
+
+    testWidgets('asks for no waveform when the server has no Waveform plugin', (tester) async {
+      final api = FixtureApi(() async => _waveform, pluginAnswer: () async => false);
+
+      final waveform = await _readWaveform(tester, api);
+
+      expect(api.pluginAsked, 1);
+      expect(api.requested, isEmpty);
+      expect(waveform, const AsyncData<List<double>?>(null));
+    });
+
+    testWidgets('asks again whether the server has the Waveform plugin for another login', (tester) async {
+      final api = FixtureApi(() async => _waveform);
+      final container = await _container(api);
+      container.listen(waveformProvider(_trackId), (_, _) {});
+      await tester.pump();
+      expect(api.pluginAsked, 1);
+
+      // The same login, reaching the server at its local address.
+      container.read(_currentUser.notifier).state = _user(isLocal: true);
+      await tester.pump(_rebuild);
+      expect(api.pluginAsked, 1);
+
+      container.read(_currentUser.notifier).state = _user(id: 'waveform-fixture-user-2');
+      await tester.pump(_rebuild);
+      expect(api.pluginAsked, 2);
+    });
+
+    for (final (String description, Future<bool> Function() failure) in [
+      ('cannot be reached', () async => throw const SocketException('fixture: network unreachable')),
+      ('does not answer in time', () => Completer<bool>().future),
+    ]) {
+      testWidgets('asks again later whether the server has the Waveform plugin when it $description', (tester) async {
+        final answers = [failure, _hasPlugin];
+        final api = FixtureApi(() async => _waveform, pluginAnswer: () => answers.removeAt(0)());
+        final failures = FailureRecorder();
+        final container = await _container(api, failures: failures);
+        final subscription = container.listen(waveformProvider(_trackId), (_, _) {});
+
+        await tester.pump(WaveformFetch.timeout + const Duration(milliseconds: 1));
+        expect(api.requested, isEmpty);
+        expect(subscription.read(), const AsyncData<List<double>?>(null));
+        // Unknown, which is not an error to show the user.
+        expect(container.read(waveformPluginProvider), const AsyncData<bool?>(null));
+        expect(failures.failures, isEmpty);
+
+        await tester.pump(WaveformFetch.pluginRetryDelay);
+        await tester.pump(_rebuild);
+        expect(api.pluginAsked, 2);
+        expect(api.requested, [_trackId]);
+        expect(subscription.read().valueOrNull, same(_waveform));
+      });
+    }
+
+    testWidgets('asks again only once whether the server has the Waveform plugin while it cannot tell', (tester) async {
+      final api = FixtureApi(
+        () async => _waveform,
+        pluginAnswer: () async => throw const SocketException('fixture: 503'),
+      );
+      final container = await _container(api);
+      container.listen(waveformProvider(_trackId), (_, _) {});
+
+      await tester.pump(WaveformFetch.pluginRetryDelay * 5);
+
+      expect(api.pluginAsked, 2);
+    });
+  });
+
+  test('upcomingWaveformsProvider fetches ahead again whenever the queue changes', () async {
+    // With one track fetched ahead.
+    expect(WaveformFetch.prefetchedTracks, 1);
+    final queue = FixtureQueue(_queueItem('playing-now'), [_queueItem('next-1'), _queueItem('next-2')]);
+    final queueInfo = StateProvider<FinampQueueInfo?>((ref) => queue.info);
+    GetIt.instance.registerSingleton<QueueService>(queue);
+    final api = FixtureApi(() async => _waveform);
+    GetIt.instance.registerSingleton<JellyfinApiHelper>(api);
+    addTearDown(GetIt.instance.reset);
+    final container = ProviderContainer(
+      overrides: [
+        finampSettingsProvider.overrideWith((ref) => Stream.value(_settings(isOffline: false))),
+        FinampUserHelper.finampCurrentUserProvider.overrideWith((ref) => ref.watch(_currentUser)),
+        QueueService.queueProvider.overrideWith((ref) => ref.watch(queueInfo)),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(finampSettingsProvider.future);
+    List<String> requested() => [for (final id in api.requested) id.raw];
+
+    container.listen(upcomingWaveformsProvider, (_, _) {});
+    await pumpEventQueue();
+    expect(requested(), ['playing-now', 'next-1']);
+
+    // The next track starts: its waveform was kept, only the one after it is fetched.
+    queue.current = queue.next.removeAt(0);
+    container.read(queueInfo.notifier).state = queue.info;
+    await pumpEventQueue();
+    expect(requested(), ['playing-now', 'next-1', 'next-2']);
+
+    // Another track is put to play next.
+    queue.next.insert(0, _queueItem('played-next'));
+    container.read(queueInfo.notifier).state = queue.info;
+    await pumpEventQueue();
+    expect(requested(), ['playing-now', 'next-1', 'next-2', 'played-next']);
+  });
 }
