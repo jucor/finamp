@@ -1137,6 +1137,54 @@ class JellyfinApiHelper {
     return LyricDto.fromJson(response as Map<String, dynamic>);
   }
 
+  /// Whether the server has the Waveform plugin, as told by [waveformPluginAnswer].  Throws when the answer is unknown:
+  /// the server could not be reached, refused the session or failed.
+  Future<bool> hasWaveformPlugin() async {
+    assert(_verifyCallable());
+    final response = await jellyfinApi.getWaveformInfo();
+    return waveformPluginAnswer(response) ??
+        (throw StateError("No answer about the Waveform plugin: status ${response.statusCode}"));
+  }
+
+  /// What [response] to the Waveform plugin's info request tells: true when it comes from a version of the plugin that
+  /// serves the loudness (200, its sample duration and its loudness window), false when the server has no such plugin
+  /// (another status, an older version, or a page that a reverse proxy gives for a path it does not know), and null
+  /// when it tells nothing about the plugin: refused session (401, 403), timeout or rate limit (408, 429), or failing
+  /// server or proxy (5xx).
+  static bool? waveformPluginAnswer(Response<dynamic> response) {
+    if (const [401, 403, 408, 429].contains(response.statusCode) || response.statusCode >= 500) {
+      return null;
+    }
+    if (response.statusCode != 200) {
+      return false;
+    }
+    try {
+      final info = jsonDecode(response.bodyString);
+      return info is Map && info["SampleDuration"] is num && info["LoudnessWindowDuration"] is num;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  /// Gets the loudness over time of a track, as told by [waveformLoudnessAnswer].
+  Future<WaveformLoudnessDto?> getWaveformLoudness({required BaseItemId itemId}) async {
+    assert(_verifyCallable());
+    return waveformLoudnessAnswer(await jellyfinApi.getWaveformLoudness(itemId: itemId));
+  }
+
+  /// What [response] to a request for a track's loudness tells: its loudness, or null when the server has none for it
+  /// (404: the plugin has not measured it yet, or it is not a track the user may see).  Throws on any other answer,
+  /// which tells nothing about the track: a refused session, a failing server, or a page that is not the plugin's.
+  static WaveformLoudnessDto? waveformLoudnessAnswer(Response<dynamic> response) {
+    if (response.statusCode == 404) {
+      return null;
+    }
+    if (!response.isSuccessful) {
+      throw StateError("No answer about the loudness: status ${response.statusCode}");
+    }
+    return WaveformLoudnessDto.fromJson(response.body as Map<String, dynamic>);
+  }
+
   /// Removes the current user from the DB and revokes the token on Jellyfin
   Future<void> logoutCurrentUser() async {
     Response<dynamic>? response;
