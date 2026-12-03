@@ -9,6 +9,7 @@ import 'package:finamp/services/data_source_service.dart';
 import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/jellyfin_api_helper.dart';
 import 'package:finamp/services/playon_service.dart';
+import 'package:finamp/services/server_info_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
@@ -78,6 +79,11 @@ Future<void> startNetworkAutomation() async {
     // from mobile data to Wi-Fi where the selected URL may not change.
     if (state != FinampConnectivityState.none) {
       _schedulePlayOnReconnect();
+      // Once the network has settled after a change, what the server supports, such as the Waveform plugin, is asked
+      // again.
+      if (!value.isLoading && (previous?.hasValue ?? false)) {
+        container.invalidate(serverInfoProvider);
+      }
     }
   }, fireImmediately: true);
 }
