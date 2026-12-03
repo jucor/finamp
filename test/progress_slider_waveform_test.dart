@@ -1,0 +1,499 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:finamp/components/PlayerScreen/progress_slider.dart';
+import 'package:finamp/components/PlayerScreen/progress_waveform.dart';
+import 'package:finamp/hive_registrar.g.dart';
+import 'package:finamp/l10n/app_localizations.dart';
+import 'package:finamp/models/finamp_models.dart';
+import 'package:finamp/models/jellyfin_models.dart';
+import 'package:finamp/models/locale_adapter.dart';
+import 'package:finamp/models/theme_mode_adapter.dart';
+import 'package:finamp/screens/player_screen.dart';
+import 'package:finamp/services/audio_service_helper.dart';
+import 'package:finamp/services/current_album_image_provider.dart' as artwork;
+import 'package:finamp/services/current_track_metadata_provider.dart';
+import 'package:finamp/services/downloads_service.dart';
+import 'package:finamp/services/finamp_settings_helper.dart';
+import 'package:finamp/services/finamp_user_helper.dart';
+import 'package:finamp/services/jellyfin_api_helper.dart';
+import 'package:finamp/services/music_player_background_task.dart';
+import 'package:finamp/services/queue_service.dart';
+import 'package:finamp/services/radio_service_helper.dart';
+import 'package:finamp/services/theme_provider.dart';
+import 'package:finamp/services/waveform_provider.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:hive_ce_flutter/adapters.dart';
+import 'package:rxdart/rxdart.dart';
+import 'package:visibility_detector/visibility_detector.dart';
+
+// The player screen's own test fakes, for its layout at the sizes it is tested at.
+import 'player_output_access_test.dart' as player_test;
+
+const _trackId = 'waveform-slider-track';
+const _duration = Duration(minutes: 4);
+
+final _waveform = WaveformLoudnessDto(samples: [-31.5, -12.0, -9.25, -15.5, -24.0, -10.75]);
+
+class FixtureCache extends Fake implements BaseCacheManager {}
+
+class FixtureAudioHandler extends Fake implements MusicPlayerBackgroundTask {
+  @override
+  final BehaviorSubject<MediaItem?> mediaItem = BehaviorSubject.seeded(
+    const MediaItem(
+      id: _trackId,
+      title: 'Track',
+      duration: _duration,
+      extras: {
+        'itemJson': {'Id': _trackId},
+      },
+    ),
+  );
+
+  /// Paused, as the position of a playing track moves with the real clock, not the test's.
+  @override
+  final BehaviorSubject<PlaybackState> playbackState = BehaviorSubject.seeded(
+    PlaybackState(playing: false, processingState: AudioProcessingState.ready),
+  );
+
+  final seeks = <Duration>[];
+
+  @override
+  Future<void> seek(Duration position) async => seeks.add(position);
+}
+
+final _currentTrack = FinampQueueItem(
+  item: MediaItem(
+    id: _trackId,
+    title: 'Track',
+    extras: {'itemJson': BaseItemDto(id: const BaseItemId(_trackId), name: 'Track', type: 'Audio').toJson()},
+  ),
+  source: QueueItemSource.fromBaseItem(BaseItemDto(id: const BaseItemId(_trackId), name: 'Track', type: 'Audio')),
+);
+
+/// A queue playing [_trackId], with nothing next.
+class FixtureQueue extends Fake implements QueueService {
+  @override
+  List<FinampQueueItem> peekQueue({int? next, int previous = 0, bool current = false}) => [if (current) _currentTrack];
+}
+
+final _waveformPainter = find.byWidgetPredicate((widget) => widget is CustomPaint && widget.painter is WaveformPainter);
+
+Future<void> _pumpSlider(
+  WidgetTester tester, {
+  WaveformLoudnessDto? waveform,
+  Future<WaveformLoudnessDto?>? arriving,
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      key: UniqueKey(),
+      overrides: [
+        currentTrackProvider.overrideWith((ref) => Stream.value(_currentTrack)),
+        waveformProvider.overrideWith(
+          (ref, itemId) => itemId == const BaseItemId(_trackId) ? arriving ?? Future.value(waveform) : Future.value(),
+        ),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(body: Center(child: ProgressSlider())),
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump();
+}
+
+/// The largest overflow on each side reported while the player screen is shown at [size] and [textScale], the current
+/// track's waveform being [waveform], and whether it shows the seek bar and the waveform.
+Future<({Map<String, double> overflows, bool showsSlider, bool showsWaveform})> _playerOverflows(
+  WidgetTester tester,
+  Size size,
+  double textScale,
+  WaveformLoudnessDto? waveform,
+) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await GetIt.instance.reset();
+  final audio = player_test.FixtureAudio();
+  final queue = player_test.FixtureQueue();
+  audio.mediaItem.add(queue.track.item);
+  GetIt.instance
+    ..registerSingleton<MusicPlayerBackgroundTask>(audio)
+    ..registerSingleton<QueueService>(queue)
+    ..registerSingleton<FinampUserHelper>(player_test.FixtureUser())
+    ..registerSingleton<DownloadsService>(player_test.FixtureDownloads())
+    ..registerSingleton<AudioServiceHelper>(player_test.FixtureAudioHelper())
+    ..registerSingleton<JellyfinApiHelper>(player_test.FixtureApi());
+  final settings = FinampSettings(
+    downloadLocations: [],
+    downloadLocationsMap: {},
+    tabSortBy: {},
+    tabSortOrder: {},
+    homeScreenConfiguration: const FinampHomeScreenConfiguration(actions: [], sections: []),
+    featureChipsConfiguration: const FinampFeatureChipsConfiguration(enabled: false, features: [], migrated: true),
+    gridImageSize: 160,
+    homeScreenImageSize: 160,
+    deviceId: 'waveform-player-layout-test',
+    isOffline: true,
+    hidePlayerBottomActions: false,
+    useCoverAsBackground: false,
+    enableVibration: false,
+  );
+  await Hive.box<FinampSettings>('FinampSettings').put('FinampSettings', settings);
+  final container = ProviderContainer(
+    overrides: [
+      localThemeProvider.overrideWithValue(ColorScheme.fromSeed(seedColor: Colors.blue)),
+      artwork.currentAlbumImageProvider.overrideWithValue(FinampImage.empty()),
+      finampSettingsProvider.overrideWith((ref) => Stream.value(settings)),
+      currentTrackMetadataProvider.overrideWithValue(AsyncValue.data(player_test.FixtureMetadata())),
+      currentTrackProvider.overrideWith((ref) => Stream.value(queue.track)),
+      QueueService.queueProvider.overrideWithValue(queue.info),
+      currentRadioAvailabilityStatusProvider.overrideWithValue(RadioModeAvailabilityStatus.disabled),
+      radioStateProvider.overrideWithValue(null),
+      currentTrackWaveformProvider.overrideWith((ref) => waveform),
+    ],
+  );
+  GetIt.instance.registerSingleton<ProviderContainer>(container);
+  await container.read(finampSettingsProvider.future);
+  final overflows = <String, double>{};
+  final report = FlutterError.onError;
+  FlutterError.onError = (details) {
+    final overflow = RegExp(r'overflowed by ([0-9.]+) pixels on the (\w+)').firstMatch(details.exceptionAsString());
+    if (overflow == null) {
+      report!(details);
+    } else {
+      final pixels = double.parse(overflow[1]!);
+      overflows.update(overflow[2]!, (largest) => largest > pixels ? largest : pixels, ifAbsent: () => pixels);
+    }
+  };
+  try {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MediaQuery(
+          data: MediaQueryData(size: size, textScaler: TextScaler.linear(textScale)),
+          child: MaterialApp(
+            locale: const Locale('en'),
+            theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue)),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const PlayerScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+  } finally {
+    FlutterError.onError = report;
+  }
+  final shown = (
+    overflows: overflows,
+    showsSlider: find.byType(ProgressSlider).evaluate().isNotEmpty,
+    showsWaveform: find
+        .byWidgetPredicate((w) => w is CustomPaint && w.painter is WaveformPainter)
+        .evaluate()
+        .isNotEmpty,
+  );
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(Duration.zero);
+  container.dispose();
+  await audio.mediaItem.close();
+  await audio.playbackState.close();
+  await audio.fadeState.close();
+  audio.timer.dispose();
+  for (final subject in [queue.current, queue.queue, queue.order, queue.loop, queue.speed]) {
+    await subject.close();
+  }
+  return shown;
+}
+
+void main() {
+  late FixtureAudioHandler audioHandler;
+  late StreamSubscription<Duration> positionSubscription;
+  late Directory hiveDirectory;
+
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    // ProgressSlider reads AudioService.position, which needs an initialized audio_service.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('com.ryanheise.audio_service.client.methods'),
+      (call) async => <String, dynamic>{},
+    );
+    await AudioService.init(builder: BaseAudioHandler.new, cacheManager: FixtureCache());
+    // audio_service keeps its position timer after the last listener; start it outside the test's fake clock.
+    positionSubscription = AudioService.position.listen((_) {});
+    // For the player screen: its visibility detectors report at once, and its settings are read from Hive.
+    VisibilityDetectorController.instance.updateInterval = Duration.zero;
+    hiveDirectory = await Directory.systemTemp.createTemp('finamp-waveform-player-test-');
+    Hive.init(hiveDirectory.path);
+    Hive.registerAdapters();
+    Hive.registerAdapter(ThemeModeAdapter());
+    Hive.registerAdapter(ColorAdapter());
+    Hive.registerAdapter(LocaleAdapter());
+    await Hive.openBox<FinampSettings>('FinampSettings', bytes: Uint8List(0));
+  });
+
+  tearDownAll(() async {
+    await positionSubscription.cancel();
+    VisibilityDetectorController.instance.updateInterval = const Duration(milliseconds: 500);
+    await Hive.close();
+    await hiveDirectory.delete(recursive: true);
+  });
+
+  setUp(() {
+    audioHandler = FixtureAudioHandler();
+    GetIt.instance.registerSingleton<MusicPlayerBackgroundTask>(audioHandler);
+  });
+
+  tearDown(() => GetIt.instance.reset());
+
+  testWidgets('the player shows the waveform kept ahead on its first frame each time it opens', (tester) async {
+    GetIt.instance.registerSingleton<QueueService>(FixtureQueue());
+    var requests = 0;
+    final container = ProviderContainer(
+      overrides: [
+        waveformProvider.overrideWith((ref, itemId) {
+          requests++;
+          return Future.value(itemId == const BaseItemId(_trackId) ? _waveform : null);
+        }),
+        QueueService.queueProvider.overrideWith((ref) => null),
+        currentTrackProvider.overrideWith((ref) => Stream.value(_currentTrack)),
+      ],
+    );
+    addTearDown(container.dispose);
+    // As the app does at startup.
+    container.listen(upcomingWaveformsProvider, (_, _) {});
+    await tester.pump();
+    expect(requests, 1);
+
+    for (final opening in ['first', 'second']) {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: Center(child: ProgressSlider())),
+          ),
+        ),
+      );
+      expect(_waveformPainter, findsOneWidget, reason: 'the $opening frame of the player');
+      // The player closes.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    }
+    expect(requests, 1);
+    // Let riverpod run the dispose checks it scheduled when the player closed.
+    container.dispose();
+    await tester.pump(Duration.zero);
+  });
+
+  testWidgets('shows the waveform between the elapsed and total times', (tester) async {
+    await _pumpSlider(tester, waveform: _waveform);
+
+    expect(_waveformPainter, findsOneWidget);
+    final waveform = tester.getRect(_waveformPainter);
+    final elapsed = tester.getRect(find.text('00:00'));
+    final total = tester.getRect(find.textContaining('04:00'));
+    expect(elapsed.right, lessThanOrEqualTo(waveform.left));
+    expect(total.left, greaterThanOrEqualTo(waveform.right));
+    expect(elapsed.center.dy, moreOrLessEquals(waveform.center.dy, epsilon: 1));
+    expect(total.center.dy, moreOrLessEquals(waveform.center.dy, epsilon: 1));
+    expect(waveform.height, ProgressWaveform.height);
+    expect((tester.widget<CustomPaint>(_waveformPainter).painter! as WaveformPainter).samples, same(_waveform.samples));
+  });
+
+  testWidgets('hides the slider over the waveform, keeping its semantics', (tester) async {
+    await _pumpSlider(tester, waveform: _waveform);
+
+    expect(_waveformPainter, findsOneWidget);
+    expect(tester.getRect(find.byType(Slider)), tester.getRect(_waveformPainter));
+    final opacity = tester.widget<Opacity>(find.ancestor(of: find.byType(Slider), matching: find.byType(Opacity)));
+    expect(opacity.opacity, 0);
+    expect(opacity.alwaysIncludeSemantics, isTrue);
+  });
+
+  testWidgets('shows the buffered part of the track on the waveform, as the slider does', (tester) async {
+    audioHandler.playbackState.add(
+      PlaybackState(processingState: AudioProcessingState.ready, bufferedPosition: const Duration(minutes: 3)),
+    );
+    await _pumpSlider(tester, waveform: _waveform);
+    expect((tester.widget<CustomPaint>(_waveformPainter).painter! as WaveformPainter).buffered, 0.75);
+
+    // None for a downloaded track, as the slider.
+    audioHandler.mediaItem.add(
+      const MediaItem(
+        id: _trackId,
+        title: 'Downloaded track',
+        duration: _duration,
+        extras: {
+          'itemJson': {'Id': _trackId},
+          'downloadedTrackPath': '/waveform-fixture/track.flac',
+        },
+      ),
+    );
+    await tester.pump();
+    expect((tester.widget<CustomPaint>(_waveformPainter).painter! as WaveformPainter).buffered, 0);
+  });
+
+  testWidgets('stretches the waveform over the track as long as the server says, to agree with the position', (
+    tester,
+  ) async {
+    // 12 s of loudness, quiet then loud, for a track of 4 minutes.
+    await _pumpSlider(
+      tester,
+      waveform: WaveformLoudnessDto(samples: [...List.filled(60, -31.0), ...List.filled(60, -9.5)]),
+    );
+    final waveform = tester.getRect(_waveformPainter);
+
+    // At 2 minutes, half the track, the loud half starts.
+    final gesture = await tester.startGesture(Offset(waveform.left + waveform.width / 2, waveform.center.dy));
+    await tester.pump();
+    final painter = tester.widget<CustomPaint>(_waveformPainter).painter! as WaveformPainter;
+    expect(painter.progress, moreOrLessEquals(0.5, epsilon: 0.001));
+    expect(
+      (Canvas canvas) => painter.paint(canvas, const Size(300, 48)),
+      paints
+        ..clipRect(rect: const Rect.fromLTRB(0, 0, 150, 48))
+        ..path(
+          includes: [const Offset(154, 2), const Offset(299, 2)],
+          excludes: [const Offset(1, 2), const Offset(146, 2)],
+        ),
+    );
+    await gesture.up();
+    await tester.pump();
+  });
+
+  testWidgets('tapping the waveform seeks to that point of the track', (tester) async {
+    await _pumpSlider(tester, waveform: _waveform);
+    expect(_waveformPainter, findsOneWidget);
+    final waveform = tester.getRect(_waveformPainter);
+
+    await tester.tapAt(Offset(waveform.left + waveform.width * 0.3, waveform.center.dy));
+    await tester.pump();
+
+    expect(audioHandler.seeks, hasLength(1));
+    expect(audioHandler.seeks.single.inMilliseconds / _duration.inMilliseconds, moreOrLessEquals(0.3, epsilon: 0.01));
+  });
+
+  testWidgets('dragging across the waveform fills it up to the finger, then seeks there', (tester) async {
+    await _pumpSlider(tester, waveform: _waveform);
+    expect(_waveformPainter, findsOneWidget);
+    final waveform = tester.getRect(_waveformPainter);
+
+    final gesture = await tester.startGesture(Offset(waveform.left + waveform.width * 0.2, waveform.center.dy));
+    await gesture.moveTo(Offset(waveform.left + waveform.width * 0.4, waveform.center.dy));
+    await gesture.moveTo(Offset(waveform.left + waveform.width * 0.7, waveform.center.dy));
+    await tester.pump();
+    final painter = tester.widget<CustomPaint>(_waveformPainter).painter! as WaveformPainter;
+    expect(painter.progress, moreOrLessEquals(0.7, epsilon: 0.01));
+    expect(audioHandler.seeks, isEmpty);
+
+    await gesture.up();
+    await tester.pump();
+
+    expect(audioHandler.seeks, hasLength(1));
+    expect(audioHandler.seeks.single.inMilliseconds / _duration.inMilliseconds, moreOrLessEquals(0.7, epsilon: 0.01));
+  });
+
+  testWidgets('a drag cut short by the waveform arriving does not leave the time stuck', (tester) async {
+    final arrival = Completer<WaveformLoudnessDto?>();
+    await _pumpSlider(tester, arriving: arrival.future);
+    expect(_waveformPainter, findsNothing);
+    final slider = tester.getRect(find.byType(Slider));
+    final gesture = await tester.startGesture(Offset(slider.left + slider.width * 0.5, slider.center.dy));
+    await gesture.moveTo(Offset(slider.left + slider.width * 0.75, slider.center.dy));
+    await tester.pump();
+    expect(find.text('03:00'), findsOneWidget);
+
+    arrival.complete(_waveform);
+    await tester.pump();
+    await tester.pump();
+    expect(_waveformPainter, findsOneWidget);
+    await gesture.up();
+    await tester.pump();
+
+    expect(find.text('00:00'), findsOneWidget);
+    expect((tester.widget<CustomPaint>(_waveformPainter).painter! as WaveformPainter).progress, 0);
+  });
+
+  testWidgets('the waveform keeps its width when the elapsed time passes an hour', (tester) async {
+    audioHandler.mediaItem.add(
+      const MediaItem(
+        id: _trackId,
+        title: 'Long track',
+        duration: Duration(minutes: 90),
+        extras: {
+          'itemJson': {'Id': _trackId},
+        },
+      ),
+    );
+    await _pumpSlider(tester, waveform: _waveform);
+    expect(_waveformPainter, findsOneWidget);
+    final atStart = tester.getRect(_waveformPainter);
+
+    final gesture = await tester.startGesture(Offset(atStart.left + atStart.width * 0.6, atStart.center.dy));
+    await tester.pump();
+    final at54Minutes = tester.getRect(_waveformPainter);
+    await gesture.moveTo(Offset(atStart.left + atStart.width * 0.8, atStart.center.dy));
+    await tester.pump();
+    final at72Minutes = tester.getRect(_waveformPainter);
+    await gesture.up();
+    await tester.pump();
+
+    expect(at54Minutes, atStart);
+    expect(at72Minutes, atStart);
+  });
+
+  testWidgets('keeps the usual seek bar when the server has no waveform', (tester) async {
+    await _pumpSlider(tester, waveform: null);
+
+    expect(_waveformPainter, findsNothing);
+    final slider = tester.getRect(find.byType(Slider));
+    expect(slider.height, 24);
+    expect(tester.getRect(find.text('00:00')).top, greaterThanOrEqualTo(slider.bottom));
+    expect(tester.getRect(find.textContaining('04:00')).top, greaterThanOrEqualTo(slider.bottom));
+    expect(SliderTheme.of(tester.element(find.byType(Slider))).thumbShape, isA<RoundSliderThumbShape>());
+  });
+
+  testWidgets('the seek bar is taller by ProgressWaveform.extraHeight with a waveform', (tester) async {
+    await _pumpSlider(tester, waveform: null);
+    final usual = tester.getSize(find.byType(ProgressSlider)).height;
+
+    await _pumpSlider(tester, waveform: _waveform);
+    expect(_waveformPainter, findsOneWidget);
+    final withWaveform = tester.getSize(find.byType(ProgressSlider)).height;
+
+    expect(withWaveform - usual, ProgressWaveform.extraHeight);
+  });
+
+  // The sizes of the player screen's own layout tests, in player_output_access_test.dart.
+  for (final size in [const Size(700, 1400), const Size(400, 800), const Size(1400, 700), const Size(480, 280)]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('the player screen fits the waveform at $size, text scale $scale', (tester) async {
+        final without = await _playerOverflows(tester, size, scale, null);
+        final withWaveform = await _playerOverflows(tester, size, scale, _waveform);
+
+        // Some of these sizes overflow without a waveform already, in the test's font and window: the waveform must
+        // add no overflow, nor make one larger.
+        for (final MapEntry(key: side, value: pixels) in withWaveform.overflows.entries) {
+          expect(pixels, lessThanOrEqualTo(without.overflows[side] ?? 0), reason: 'overflow on the $side');
+        }
+        if (withWaveform.showsSlider) {
+          expect(withWaveform.showsWaveform, isTrue);
+        }
+        if (size == const Size(700, 1400)) {
+          expect(withWaveform.showsWaveform, isTrue);
+        }
+      });
+    }
+  }
+}
