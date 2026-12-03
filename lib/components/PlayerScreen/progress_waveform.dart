@@ -8,6 +8,22 @@ abstract final class ProgressWaveform {
   /// Height of the seek bar when it shows a waveform, with the times on either side.
   static const height = 48.0;
 
+  /// How much taller the seek bar is with a waveform than with the slider (24) and the times below it (6).
+  static const extraHeight = height - 30;
+
+  /// Blank space above the waveform, as the normal slider leaves above its thumb.
+  static const spaceAbove = 4.0;
+
+  /// Blank space below the waveform, as the normal slider leaves below its track.
+  static const spaceBelow = 16.0;
+
+  /// Height of a compact waveform, without the space around it (a short layout, or the player's padding suppressed):
+  /// its row keeps the normal slider's blank space above and below it.
+  static const compactHeight = height - spaceAbove - spaceBelow;
+
+  /// Space between the waveform and the time on each side of it.
+  static const timeGap = 8.0;
+
   /// Horizontal distance between two points of the silhouette, each the loudness of its part of the track.
   static const pointSpacing = 2.0;
 
@@ -94,18 +110,20 @@ class WaveformSlider extends StatelessWidget {
     required this.progress,
     required this.buffered,
     required this.slider,
+    this.height = ProgressWaveform.height,
   });
 
   final List<double> samples;
   final double progress;
   final double buffered;
   final Widget slider;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     final iconColor = IconTheme.of(context).color!;
     return SizedBox(
-      height: ProgressWaveform.height,
+      height: height,
       child: Stack(
         fit: StackFit.expand,
         children: [
