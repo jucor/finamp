@@ -77,6 +77,9 @@ class DownloadsService {
   /// for more than 5 hours, even if there is no full restart
   DateTime? _appPauseTime;
 
+  /// Whether the missing waveforms are to be fetched after the next run of the queues, as after a resync of all items.
+  bool _missingWaveformsDue = false;
+
   /// Causes the downloads queue to stop processing new items
   bool get allowDownloads => allowSyncs && !syncBuffer.isRunning;
 
@@ -298,6 +301,7 @@ class DownloadsService {
           _isar.writeTxnSync(() {
             syncBuffer.addAll([_anchor.isarId], [], null);
           });
+          _missingWaveformsDue = true;
         }
         _appPauseTime = null;
         restartDownloads();
@@ -368,6 +372,7 @@ class DownloadsService {
       _isar.writeTxnSync(() {
         syncBuffer.addAll([_anchor.isarId], [], null);
       });
+      _missingWaveformsDue = true;
     }
 
     await downloadTaskQueue.initializeQueue();
@@ -382,7 +387,16 @@ class DownloadsService {
       } catch (e) {
         _downloadsLogger.severe("Error $e while restarting download/delete queues on startup.");
       }
+      _fillMissingWaveforms();
     });
+  }
+
+  /// Fetches in the background the missing waveforms when due and online.
+  void _fillMissingWaveforms() {
+    if (_missingWaveformsDue && !FinampSettingsHelper.finampSettings.isOffline) {
+      _missingWaveformsDue = false;
+      unawaited(syncBuffer.downloadMissingWaveforms());
+    }
   }
 
   /// Attempt to resume syncing/downloading.  Called when leaving offline mode,
@@ -400,6 +414,7 @@ class DownloadsService {
           } catch (e) {
             _downloadsLogger.severe("Error $e while restarting syncs/downloads while gaining focus");
           }
+          _fillMissingWaveforms();
         }),
       );
     }
