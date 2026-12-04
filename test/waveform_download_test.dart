@@ -4,6 +4,7 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:background_downloader/background_downloader.dart';
 import 'package:finamp/components/PlayerScreen/progress_waveform.dart';
 import 'package:finamp/hive_registrar.g.dart';
 import 'package:finamp/models/finamp_models.dart';
@@ -13,7 +14,9 @@ import 'package:finamp/models/theme_mode_adapter.dart';
 import 'package:finamp/services/downloads_service.dart';
 import 'package:finamp/services/downloads_service_backend.dart';
 import 'package:finamp/services/finamp_user_helper.dart';
+import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/jellyfin_api_helper.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -34,7 +37,22 @@ class FixtureApi extends Fake implements JellyfinApiHelper {
   }
 }
 
-class FixtureUserHelper extends Fake implements FinampUserHelper {}
+/// Logged in: runs the hooks waiting for a user at once.
+class FixtureUserHelper extends Fake implements FinampUserHelper {
+  @override
+  final currentUser = FinampUser(
+    id: 'waveform-download-test-user',
+    publicAddress: 'https://waveform-download-test.server',
+    localAddress: 'http://192.0.2.20:8096',
+    preferLocalNetwork: false,
+    isLocal: false,
+    accessToken: 'waveform-download-test-token',
+    serverId: 'waveform-download-test-server',
+  );
+
+  @override
+  void runUserHook(void Function() func) => func();
+}
 
 class FixtureTaskQueue extends Fake implements IsarTaskQueue {
   @override
@@ -322,7 +340,7 @@ void main() {
     ).asItem(null)..state = DownloadItemState.complete;
     isar.writeTxnSync(() => isar.downloadItems.putSync(album));
 
-    await sync.downloadMissingWaveforms();
+    expect(await sync.downloadMissingWaveforms(), isTrue);
 
     expect(api.requested, unorderedEquals(['downloaded-without-waveform', 'downloaded-to-transcode']));
     expect(_storedSamples(isar, missing), _waveform.samples);
@@ -334,8 +352,8 @@ void main() {
     _track(isar, 'downloaded-from-server-without-plugin');
     pluginAnswer = () async => false;
 
-    await sync.downloadMissingWaveforms();
-
+    // Done, as there is nothing to fetch.
+    expect(await sync.downloadMissingWaveforms(), isTrue);
     expect(api.requested, isEmpty);
   });
 
@@ -343,8 +361,8 @@ void main() {
     _track(isar, 'downloaded-before-going-offline');
     await _putSettings(isOffline: true);
 
-    await sync.downloadMissingWaveforms();
-
+    // Not done: to try again online.
+    expect(await sync.downloadMissingWaveforms(), isFalse);
     expect(api.requested, isEmpty);
   });
 
@@ -352,7 +370,79 @@ void main() {
     _track(isar, 'downloaded-when-the-plugin-check-fails');
     pluginAnswer = () async => throw StateError('fixture: settings not loaded yet');
 
-    await sync.downloadMissingWaveforms().then((_) {}, onError: (Object e) => fail('Fetching failed: $e'));
+    final done = await sync.downloadMissingWaveforms().then(
+      (done) => done,
+      onError: (Object e) => fail('Fetching failed: $e'),
+    );
+    expect(done, isFalse);
     expect(api.requested, isEmpty);
+  });
+
+  test('fetching the missing waveforms is to be tried again when the server cannot tell about the plugin', () async {
+    _track(isar, 'downloaded-when-the-plugin-answer-is-unknown');
+    pluginAnswer = () async => null;
+
+    expect(await sync.downloadMissingWaveforms(), isFalse);
+    expect(api.requested, isEmpty);
+  });
+
+  // One test, as background_downloader gives its updates to a single listener, so only one DownloadsService can be
+  // made, and the futures it keeps belong to the fake time of the test that made it.
+  testWidgets('an automatic resync of the downloads fetches the waveforms missing for downloaded tracks', (
+    tester,
+  ) async {
+    // The desktop downloader stands in for Android's, which needs the platform.
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    FileDownloader(persistentStorage: IsarPersistentStorage());
+    debugDefaultTargetPlatformOverride = null;
+    final downloads = DownloadsService();
+
+    // Without a resync at startup, nothing is fetched.
+    _track(isar, 'downloaded-with-resync-on-startup-off');
+    FinampSetters.setResyncOnStartup(false);
+    await downloads.startQueues();
+    await tester.pump(const Duration(seconds: 11));
+    expect(api.requested, isEmpty);
+
+    // A resync at startup fetches them once the queues have run, which they do 10 s after the app starts.
+    FinampSetters.setResyncOnStartup(true);
+    await downloads.startQueues();
+    await tester.pump(const Duration(seconds: 9));
+    expect(api.requested, isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+    expect(api.requested, ['downloaded-with-resync-on-startup-off']);
+    expect(isar.downloadedLoudness.countSync(), 1);
+
+    // A resync started offline fetches them once the queues restart online, which going online does.
+    _track(isar, 'downloaded-before-starting-offline');
+    await _putSettings(isOffline: true);
+    await downloads.startQueues();
+    await tester.pump(const Duration(seconds: 11));
+    expect(api.requested, ['downloaded-with-resync-on-startup-off']);
+    await _putSettings();
+    await tester.pump(const Duration(seconds: 1));
+    expect(api.requested, ['downloaded-with-resync-on-startup-off', 'downloaded-before-starting-offline']);
+
+    // Restarting the queues, as returning to the app does, fetches nothing more until the next resync.
+    _track(isar, 'downloaded-after-the-resync');
+    downloads.restartDownloads();
+    await tester.pump(const Duration(seconds: 1));
+    expect(api.requested, ['downloaded-with-resync-on-startup-off', 'downloaded-before-starting-offline']);
+
+    // If the server cannot tell then whether it has the plugin, they wait for the next restart of the queues.
+    GetIt.instance<ProviderContainer>().invalidate(waveformPluginProvider);
+    pluginAnswer = () async => null;
+    await downloads.startQueues();
+    await tester.pump(const Duration(seconds: 11));
+    expect(api.requested, ['downloaded-with-resync-on-startup-off', 'downloaded-before-starting-offline']);
+    GetIt.instance<ProviderContainer>().invalidate(waveformPluginProvider);
+    pluginAnswer = () async => true;
+    downloads.restartDownloads();
+    await tester.pump(const Duration(seconds: 1));
+    expect(api.requested, [
+      'downloaded-with-resync-on-startup-off',
+      'downloaded-before-starting-offline',
+      'downloaded-after-the-resync',
+    ]);
   });
 }

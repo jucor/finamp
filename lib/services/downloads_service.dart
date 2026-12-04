@@ -77,6 +77,11 @@ class DownloadsService {
   /// for more than 5 hours, even if there is no full restart
   DateTime? _appPauseTime;
 
+  /// Whether the waveforms missing for downloaded tracks are to be fetched after the next run of the queues, once the
+  /// syncs and deletes are done and the downloads submitted, as they are after a resync of all items at startup or
+  /// after a long time in the background.
+  bool _missingWaveformsDue = false;
+
   /// Causes the downloads queue to stop processing new items
   bool get allowDownloads => allowSyncs && !syncBuffer.isRunning;
 
@@ -298,6 +303,7 @@ class DownloadsService {
           _isar.writeTxnSync(() {
             syncBuffer.addAll([_anchor.isarId], [], null);
           });
+          _missingWaveformsDue = true;
         }
         _appPauseTime = null;
         restartDownloads();
@@ -368,6 +374,7 @@ class DownloadsService {
       _isar.writeTxnSync(() {
         syncBuffer.addAll([_anchor.isarId], [], null);
       });
+      _missingWaveformsDue = true;
     }
 
     await downloadTaskQueue.initializeQueue();
@@ -382,7 +389,17 @@ class DownloadsService {
       } catch (e) {
         _downloadsLogger.severe("Error $e while restarting download/delete queues on startup.");
       }
+      _fillMissingWaveforms();
     });
+  }
+
+  /// Fetches in the background the waveforms missing for downloaded tracks, when they are due and the app is online.
+  /// They stay due when the server could not tell whether it has the Waveform plugin.
+  void _fillMissingWaveforms() {
+    if (_missingWaveformsDue && !FinampSettingsHelper.finampSettings.isOffline) {
+      _missingWaveformsDue = false;
+      unawaited(syncBuffer.downloadMissingWaveforms().then((done) => _missingWaveformsDue |= !done));
+    }
   }
 
   /// Attempt to resume syncing/downloading.  Called when leaving offline mode,
@@ -400,6 +417,7 @@ class DownloadsService {
           } catch (e) {
             _downloadsLogger.severe("Error $e while restarting syncs/downloads while gaining focus");
           }
+          _fillMissingWaveforms();
         }),
       );
     }
