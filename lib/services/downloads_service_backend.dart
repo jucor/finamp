@@ -1727,15 +1727,17 @@ class DownloadsSyncService {
       : await GetIt.instance<ProviderContainer>().read(waveformPluginProvider.future);
 
   /// Stores the waveforms missing for downloaded tracks, none again before [WaveformFetch.missingRetryDelay]; never fails.
-  /// Completes once they are fetched.
-  Future<void> downloadMissingWaveforms() async {
+  /// Completes once they are fetched, with false when the server could not be asked: offline, or no plugin answer.
+  Future<bool> downloadMissingWaveforms() async {
     try {
-      if (await _waveformsAvailable() != true) {
-        return;
+      final available = await _waveformsAvailable();
+      if (available != true) {
+        // Done if the server has no plugin, not if offline or while it cannot tell.
+        return available == false && !FinampSettingsHelper.finampSettings.isOffline;
       }
     } catch (e) {
       _syncLogger.warning("Could not tell whether the server has the Waveform plugin: $e");
-      return;
+      return false;
     }
     try {
       final stored = _isar.downloadedLoudness
@@ -1764,7 +1766,8 @@ class DownloadsSyncService {
     } catch (e) {
       _syncLogger.warning("Failed to look for the missing waveforms: $e");
     }
-    return _waveformFetches;
+    await _waveformFetches;
+    return true;
   }
 
   /// Prepares for downloading of a given image by filling in the path information
