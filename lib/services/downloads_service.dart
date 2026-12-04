@@ -298,6 +298,7 @@ class DownloadsService {
           _isar.writeTxnSync(() {
             syncBuffer.addAll([_anchor.isarId], [], null);
           });
+          syncBuffer.missingWaveformsDue = true;
         }
         _appPauseTime = null;
         restartDownloads();
@@ -368,6 +369,7 @@ class DownloadsService {
       _isar.writeTxnSync(() {
         syncBuffer.addAll([_anchor.isarId], [], null);
       });
+      syncBuffer.missingWaveformsDue = true;
     }
 
     await downloadTaskQueue.initializeQueue();
@@ -382,6 +384,7 @@ class DownloadsService {
       } catch (e) {
         _downloadsLogger.severe("Error $e while restarting download/delete queues on startup.");
       }
+      unawaited(syncBuffer.downloadMissingWaveforms());
     });
   }
 
@@ -400,6 +403,7 @@ class DownloadsService {
           } catch (e) {
             _downloadsLogger.severe("Error $e while restarting syncs/downloads while gaining focus");
           }
+          unawaited(syncBuffer.downloadMissingWaveforms());
         }),
       );
     }
@@ -525,7 +529,12 @@ class DownloadsService {
   }
 
   /// Re-syncs every download node.
-  Future<void> resyncAll({bool forceSync = false}) => resync(_anchor, null, forceSync: forceSync);
+  Future<void> resyncAll({bool forceSync = false}) async {
+    // Then the waveforms missing for downloaded tracks, in the background, or later if they cannot be fetched now.
+    syncBuffer.missingWaveformsDue = true;
+    await resync(_anchor, null, forceSync: forceSync);
+    unawaited(syncBuffer.downloadMissingWaveforms());
+  }
 
   /// Re-syncs the specified stub and all descendants.  For this to work correctly
   /// it is required that [_syncDownload] strictly follows the node graph hierarchy
@@ -829,9 +838,6 @@ class DownloadsService {
         }
       }
     });
-    // In the background, as it takes a request per track, or later if they cannot be fetched now.
-    syncBuffer.missingWaveformsDue = true;
-    unawaited(syncBuffer.downloadMissingWaveforms());
 
     // Step 5 - Make sure there are no unanchored nodes in metadata.
     _downloadsLogger.info("Starting downloads repair step 5");

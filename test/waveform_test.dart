@@ -259,6 +259,7 @@ class FailureRecorder extends ProviderObserver {
 Future<ProviderContainer> _container(
   FixtureApi api, {
   bool isOffline = false,
+  Stream<FinampSettings>? settings,
   List<double>? downloaded,
   bool damagedDownload = false,
   FailureRecorder? failures,
@@ -268,7 +269,7 @@ Future<ProviderContainer> _container(
   addTearDown(GetIt.instance.reset);
   final container = ProviderContainer(
     overrides: [
-      finampSettingsProvider.overrideWith((ref) => Stream.value(_settings(isOffline: isOffline))),
+      finampSettingsProvider.overrideWith((ref) => settings ?? Stream.value(_settings(isOffline: isOffline))),
       FinampUserHelper.finampCurrentUserProvider.overrideWith((ref) => ref.watch(_currentUser)),
       networkConnectivityProvider.overrideWith((ref) => Future.delayed(_settle, () => _network)),
     ],
@@ -578,6 +579,41 @@ void main() {
         [for (final (network, plugin) in fills) (network.isLoading, network.value, plugin)],
         [(false, FinampConnectivityState.localNetwork, false), (false, FinampConnectivityState.localNetwork, true)],
       );
+    });
+
+    testWidgets('leaving offline mode after a network loss, the fill of the restarted queues takes the new answer', (
+      tester,
+    ) async {
+      final answers = [
+        () async => throw const SocketException('fixture: network unreachable'),
+        () => Future.delayed(const Duration(seconds: 1), () => true),
+      ];
+      final api = FixtureApi(() async => _waveform, pluginAnswer: () => answers.removeAt(0)());
+      final settings = StreamController<FinampSettings>()..add(_settings(isOffline: false));
+      final container = await _container(api, settings: settings.stream);
+      await _startNetworkAutomation(tester, container);
+      container.listen(waveformProvider(_trackId), (_, _) {});
+      await tester.pump(_settle);
+      expect(container.read(waveformPluginProvider), const AsyncData(false));
+      final buffer = (GetIt.instance<DownloadsService>() as FixtureDownloads).syncBuffer;
+
+      // Lost long enough for the network automation to turn offline mode on, as it does by default.
+      _moveTo(container, FinampConnectivityState.none);
+      await tester.pump(_settle);
+      settings.add(_settings(isOffline: true));
+      await tester.pump(_rebuild);
+
+      // Back: the network settles while offline mode is still on, which asks nothing, then the automation turns it
+      // off, which asks the server again and restarts the queues, whose fill takes the new answer.
+      _moveTo(container, FinampConnectivityState.localNetwork);
+      await tester.pump(_settle);
+      expect(api.pluginAsked, 1);
+      settings.add(_settings(isOffline: false));
+      await tester.pump(_rebuild);
+      unawaited(buffer.downloadMissingWaveforms());
+      await tester.pump(const Duration(seconds: 2));
+      expect(api.pluginAsked, 2);
+      expect(buffer.fills.last.$2, isTrue);
     });
 
     testWidgets('asks again once the network has settled, however often it changed', (tester) async {
