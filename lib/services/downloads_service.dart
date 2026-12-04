@@ -298,6 +298,7 @@ class DownloadsService {
           _isar.writeTxnSync(() {
             syncBuffer.addAll([_anchor.isarId], [], null);
           });
+          syncBuffer.missingWaveformsDue = true;
         }
         _appPauseTime = null;
         restartDownloads();
@@ -368,6 +369,7 @@ class DownloadsService {
       _isar.writeTxnSync(() {
         syncBuffer.addAll([_anchor.isarId], [], null);
       });
+      syncBuffer.missingWaveformsDue = true;
     }
 
     await downloadTaskQueue.initializeQueue();
@@ -382,6 +384,7 @@ class DownloadsService {
       } catch (e) {
         _downloadsLogger.severe("Error $e while restarting download/delete queues on startup.");
       }
+      unawaited(syncBuffer.downloadMissingWaveforms());
     });
   }
 
@@ -400,6 +403,7 @@ class DownloadsService {
           } catch (e) {
             _downloadsLogger.severe("Error $e while restarting syncs/downloads while gaining focus");
           }
+          unawaited(syncBuffer.downloadMissingWaveforms());
         }),
       );
     }
