@@ -1686,9 +1686,9 @@ class DownloadsSyncService {
   Future<void> _waveformFetches = Future.value();
   final Set<int> _waveformsWaiting = {};
 
-  /// Whether the waveforms missing for downloaded tracks are to be fetched: after a repair, or when one could not be
-  /// asked for with its download, as [_waveformsFetchable] or [_hasWaveformPlugin] said no. One whose request failed or
-  /// timed out waits for the next repair.
+  /// Whether the waveforms missing for downloaded tracks are to be fetched: after a resync of all items or a repair, or
+  /// when one could not be asked for with its download, as [_waveformsFetchable] or [_hasWaveformPlugin] said no. One
+  /// whose request failed or timed out waits for the next resync or repair.
   bool missingWaveformsDue = false;
 
   /// Stores the waveform of a downloaded track from the server, after the ones waiting, once; never fails.
