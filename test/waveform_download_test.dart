@@ -4,6 +4,7 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:background_downloader/background_downloader.dart';
 import 'package:finamp/hive_registrar.g.dart';
 import 'package:finamp/models/finamp_models.dart';
 import 'package:finamp/models/jellyfin_models.dart';
@@ -450,4 +451,48 @@ void main() {
       expect(_storedSamples(isar, track), _waveform);
     });
   }
+
+  // One test, as background_downloader gives its updates to a single listener, so only one DownloadsService can be
+  // made, and the futures it keeps belong to the fake time of the test that made it.
+  testWidgets('an automatic resync of the downloads fetches the waveforms missing for downloaded tracks', (
+    tester,
+  ) async {
+    // The desktop downloader stands in for Android's, which needs the platform.
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    FileDownloader(persistentStorage: IsarPersistentStorage());
+    debugDefaultTargetPlatformOverride = null;
+    final downloads = DownloadsService();
+
+    // Without a resync at startup, nothing is fetched.
+    _track(isar, 'downloaded-with-resync-on-startup-off');
+    FinampSetters.setResyncOnStartup(false);
+    await downloads.startQueues();
+    await tester.pump(const Duration(seconds: 11));
+    expect(api.requested, isEmpty);
+
+    // A resync at startup fetches them once the queues have run, which they do 10 s after the app starts.
+    FinampSetters.setResyncOnStartup(true);
+    await downloads.startQueues();
+    await tester.pump(const Duration(seconds: 9));
+    expect(api.requested, isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+    expect(api.requested, ['downloaded-with-resync-on-startup-off']);
+    expect(isar.downloadedLoudness.countSync(), 1);
+
+    // A resync started offline fetches them once the queues restart online, which going online does.
+    _track(isar, 'downloaded-before-starting-offline');
+    await _putSettings(isOffline: true);
+    await downloads.startQueues();
+    await tester.pump(const Duration(seconds: 11));
+    expect(api.requested, ['downloaded-with-resync-on-startup-off']);
+    await _putSettings();
+    await tester.pump(const Duration(seconds: 1));
+    expect(api.requested, ['downloaded-with-resync-on-startup-off', 'downloaded-before-starting-offline']);
+
+    // Restarting the queues, as returning to the app does, fetches nothing more until the next resync.
+    _track(isar, 'downloaded-after-the-resync');
+    downloads.restartDownloads();
+    await tester.pump(const Duration(seconds: 1));
+    expect(api.requested, ['downloaded-with-resync-on-startup-off', 'downloaded-before-starting-offline']);
+  });
 }
