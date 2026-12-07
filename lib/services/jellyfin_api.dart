@@ -578,6 +578,16 @@ abstract class JellyfinApi extends ChopperService {
     @Path() required BaseItemId itemId,
   });
 
+  /// Whether the server has the Waveform plugin, whatever the status: see
+  /// [JellyfinApiHelper.waveformPluginAnswer].
+  @GET(path: "/Waveform/Info")
+  Future<Response<dynamic>> getWaveformInfo();
+
+  /// A track's loudness, from the Waveform plugin.
+  @FactoryConverter(request: JsonConverter.requestFactory, response: JsonConverter.responseFactory<dynamic, dynamic>)
+  @GET(path: "/Waveform/{itemId}/Loudness")
+  Future<dynamic> getWaveformLoudness({@Path() required BaseItemId itemId});
+
   /// Reports that a session has ended.
   @FactoryConverter(request: JsonConverter.requestFactory)
   @POST(path: "/Sessions/Logout", optionalBody: true)
