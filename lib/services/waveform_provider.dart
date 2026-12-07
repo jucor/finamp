@@ -11,7 +11,8 @@ import 'package:logging/logging.dart';
 
 /// The tunables of fetching the waveforms.
 abstract final class WaveformFetch {
-  /// How long to wait for a waveform before going without.
+  /// How long to wait for a waveform, and with a download for the plugin's
+  /// answer, before going without.
   static const timeout = Duration(seconds: 5);
 
   /// Upcoming tracks whose waveform is fetched ahead.
