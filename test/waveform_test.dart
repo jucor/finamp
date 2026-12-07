@@ -5,6 +5,8 @@ import 'package:chopper/chopper.dart';
 import 'package:finamp/components/PlayerScreen/progress_waveform.dart';
 import 'package:finamp/models/finamp_models.dart';
 import 'package:finamp/models/jellyfin_models.dart';
+import 'package:finamp/services/downloads_service.dart';
+import 'package:finamp/services/downloads_service_backend.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/jellyfin_api_helper.dart';
@@ -43,8 +45,9 @@ class FixtureApi extends Fake implements JellyfinApiHelper {
   Future<PublicUsersResponse> loadPublicUsers() async => PublicUsersResponse(users: []);
 }
 
-Future<ProviderContainer> _container(FixtureApi api, {bool isOffline = false}) async {
+Future<ProviderContainer> _container(FixtureApi api, {bool isOffline = false, List<double>? stored}) async {
   GetIt.instance.registerSingleton<JellyfinApiHelper>(api);
+  GetIt.instance.registerSingleton<DownloadsService>(FixtureDownloads(stored));
   addTearDown(GetIt.instance.reset);
   final settings = FinampSettings(
     downloadLocations: [],
@@ -98,6 +101,25 @@ List<double> _heightsBetween(List<double> samples, double from, double to) {
           (i + 1) * samples.length ~/ heights.length * 0.1 <= to - 0.5)
         heights[i],
   ];
+}
+
+/// Keeps [stored] as the waveform of [_trackId]'s download.
+class FixtureDownloads extends Fake implements DownloadsService {
+  FixtureDownloads(this.stored);
+
+  final List<double>? stored;
+
+  @override
+  final syncBuffer = FixtureSyncBuffer();
+
+  @override
+  DownloadedLoudness? getWaveformDownload({required BaseItemId itemId}) =>
+      itemId == _trackId && stored != null ? DownloadedLoudness(isarId: 0, samples: stored!) : null;
+}
+
+class FixtureSyncBuffer extends Fake implements DownloadsSyncService {
+  @override
+  void storeWaveform(int isarId, List<double> samples) {}
 }
 
 void main() {
@@ -184,4 +206,14 @@ void main() {
         ..line(p1: const Offset(150, 20), p2: const Offset(300, 20), color: unplayed),
     );
   });
+
+  for (final isOffline in [false, true]) {
+    test('gives the waveform stored with a downloaded track ${isOffline ? 'offline' : 'online'}', () async {
+      final stored = [-16.5, -42.0, -8.25];
+      final api = FixtureApi();
+
+      expect(await _readWaveform(await _container(api, isOffline: isOffline, stored: stored)), stored);
+      expect(api.requested, isEmpty);
+    });
+  }
 }
