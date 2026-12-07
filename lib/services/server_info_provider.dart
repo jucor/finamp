@@ -10,7 +10,10 @@ import '../components/global_snackbar.dart';
 
 final serverInfoProviderLogger = Logger("ServerInfoProvider");
 
-enum ServerFeature { lyrics }
+/// How long the server info waits for the Waveform plugin's answer.
+const _waveformPluginTimeout = Duration(seconds: 5);
+
+enum ServerFeature { lyrics, waveform }
 
 abstract class PluginInterface {
   String get name;
@@ -81,8 +84,18 @@ final AutoDisposeFutureProviderFamily<ServerInfo?, Uri> serverInfoProvider = Fut
       serverInfoProviderLogger.finest("Fetched users for '$serverAddress': $users");
 
       //TODO implement feature and plugin detection
+      final supportedFeatures = <ServerFeature>{};
+      try {
+        // The waveforms ask under the public address, whichever is in use.
+        if (serverAddress == Uri.tryParse(currentUserInfo?.publicAddress ?? '') &&
+            await jellyfinApiHelper.hasWaveformPlugin().timeout(_waveformPluginTimeout)) {
+          supportedFeatures.add(ServerFeature.waveform);
+        }
+      } catch (e) {
+        serverInfoProviderLogger.warning("Failed to ask '$serverAddress' whether it has the Waveform plugin:", e);
+      }
 
-      serverInfo = ServerInfo(publicServerInfo: publicInfo, users: users);
+      serverInfo = ServerInfo(publicServerInfo: publicInfo, users: users, supportedFeatures: supportedFeatures);
       serverInfoProviderLogger.fine("Server info for '$serverAddress': $serverInfo");
 
       return serverInfo;
