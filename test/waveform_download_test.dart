@@ -47,6 +47,13 @@ class FixtureDownloads extends Fake implements DownloadsService {
   @override
   void updateItemState(DownloadItem item, DownloadItemState newState, {bool alwaysPut = false}) =>
       GetIt.instance<Isar>().downloadItems.putSync(item..state = newState);
+
+  @override
+  late final DownloadsSyncService syncBuffer;
+
+  @override
+  DownloadedLoudness? getWaveformDownload({required BaseItemId itemId}) =>
+      GetIt.instance<Isar>().downloadedLoudness.getSync(DownloadStub.getHash(itemId.raw, DownloadItemType.track));
 }
 
 /// The Isar library the app ships for each desktop platform. Finamp has no
@@ -151,6 +158,8 @@ void main() {
       ..registerSingleton<ProviderContainer>(container);
     downloads = FixtureDownloads();
     sync = DownloadsSyncService(downloads);
+    downloads.syncBuffer = sync;
+    GetIt.instance.registerSingleton<DownloadsService>(downloads);
   });
 
   tearDown(() => GetIt.instance.reset());
@@ -185,5 +194,26 @@ void main() {
     await DownloadsDeleteService(downloads).deleteDownload(track);
 
     expect(isar.downloadedLoudness.getSync(track.isarId), isNull);
+  });
+
+  test('a track downloaded without its waveform keeps the one it gets online, for offline', () async {
+    final track = _track(isar, 'downloaded-before-the-plugin');
+    final waveform = container.listen(waveformProvider(BaseItemId(track.id)).future, (_, _) {});
+
+    expect(await waveform.read(), _waveform);
+    expect(isar.downloadedLoudness.getSync(track.isarId)?.samples, _waveform);
+
+    await _putSettings(isOffline: true);
+    container.invalidate(waveformProvider(BaseItemId(track.id)));
+
+    expect(await waveform.read(), _waveform);
+    expect(api.requested, ['downloaded-before-the-plugin']);
+  });
+
+  test('a streamed track that is not downloaded keeps no waveform', () async {
+    final waveform = container.listen(waveformProvider(const BaseItemId('streamed-track')).future, (_, _) {});
+
+    expect(await waveform.read(), _waveform);
+    expect(isar.downloadedLoudness.countSync(), 0);
   });
 }

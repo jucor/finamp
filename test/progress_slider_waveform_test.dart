@@ -16,6 +16,7 @@ import 'package:finamp/services/audio_service_helper.dart';
 import 'package:finamp/services/current_album_image_provider.dart' as artwork;
 import 'package:finamp/services/current_track_metadata_provider.dart';
 import 'package:finamp/services/downloads_service.dart';
+import 'package:finamp/services/downloads_service_backend.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/jellyfin_api_helper.dart';
@@ -117,6 +118,10 @@ class FixtureAudio extends Fake implements MusicPlayerBackgroundTask {
 
 class FixtureDownloads extends Fake implements DownloadsService {
   @override
+  final syncBuffer = FixtureSyncBuffer();
+  @override
+  DownloadedLoudness? getWaveformDownload({required BaseItemId itemId}) => null;
+  @override
   bool? isFavorite(BaseItemDto item) => false;
   @override
   DownloadItemStatus getStatus(DownloadStub stub, int? recursive) => DownloadItemStatus.notNeeded;
@@ -124,6 +129,11 @@ class FixtureDownloads extends Fake implements DownloadsService {
   final statusProvider = Provider.family.autoDispose<DownloadItemStatus, (DownloadStub, int?)>(
     (ref, arguments) => DownloadItemStatus.notNeeded,
   );
+}
+
+class FixtureSyncBuffer extends Fake implements DownloadsSyncService {
+  @override
+  void storeWaveform(int isarId, List<double> samples) {}
 }
 
 class FixtureMetadata extends Fake implements MetadataProvider {
