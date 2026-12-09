@@ -13,6 +13,7 @@ import 'package:finamp/screens/player_screen.dart';
 import 'package:finamp/services/current_album_image_provider.dart' as artwork;
 import 'package:finamp/services/current_track_metadata_provider.dart';
 import 'package:finamp/services/downloads_service.dart';
+import 'package:finamp/services/downloads_service_backend.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/jellyfin_api_helper.dart';
@@ -61,13 +62,32 @@ class FixtureApi extends Fake implements JellyfinApiHelper {
   }
 }
 
-/// The providers, with [api] as the server.
-Future<ProviderContainer> _providers(FixtureApi api) async {
+/// Downloads keeping [stored] as every track's waveform, which store none.
+class WaveformDownloads extends Fake implements DownloadsService {
+  WaveformDownloads(this.stored);
+
+  final List<double>? stored;
+  @override
+  final syncBuffer = WaveformSyncBuffer();
+  @override
+  DownloadedLoudness? getWaveformDownload({required BaseItemId itemId}) =>
+      stored == null ? null : DownloadedLoudness(isarId: 0, samples: stored!);
+}
+
+class WaveformSyncBuffer extends Fake implements DownloadsSyncService {
+  @override
+  void storeWaveform(int isarId, List<double> samples) {}
+}
+
+/// The providers, with [api] as the server; offline, with [stored] kept as
+/// every track's waveform, if given.
+Future<ProviderContainer> _providers(FixtureApi api, {List<double>? stored}) async {
   GetIt.instance.registerSingleton<JellyfinApiHelper>(api);
+  GetIt.instance.registerSingleton<DownloadsService>(WaveformDownloads(stored));
   addTearDown(GetIt.instance.reset);
   final container = ProviderContainer(
     overrides: [
-      finampSettingsProvider.overrideWith((ref) => Stream.value(settings())),
+      finampSettingsProvider.overrideWith((ref) => Stream.value(settings(offline: stored != null))),
       FinampUserHelper.finampCurrentUserProvider.overrideWithValue(
         FinampUser(
           id: 'waveform-fixture-user',
@@ -199,6 +219,11 @@ void main() {
       expect(api.requested, hasPlugin ? [_trackId] : isEmpty);
     });
   }
+
+  test('shows offline the waveform stored with a download', () async {
+    final container = await _providers(FixtureApi(), stored: fixtureWaveform);
+    expect(await container.listen(waveformProvider(_trackId).future, (_, _) {}).read(), fixtureWaveform);
+  });
 
   test('a staircase 0, 3, 6, 10, 15, 20 and 30 dB below the reference falls by the bands', () {
     // One point per sample; each step away from its edges' loudness window.
