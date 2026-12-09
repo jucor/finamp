@@ -13,6 +13,7 @@ import 'package:finamp/screens/player_screen.dart';
 import 'package:finamp/services/current_album_image_provider.dart' as artwork;
 import 'package:finamp/services/current_track_metadata_provider.dart';
 import 'package:finamp/services/downloads_service.dart';
+import 'package:finamp/services/downloads_service_backend.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/jellyfin_api_helper.dart';
@@ -65,9 +66,23 @@ FinampSettings fixtureSettings({bool isOffline = false}) => FinampSettings(
   isOffline: isOffline,
 );
 
+/// Downloads with no waveform stored, which store none.
+class WaveformDownloads extends Fake implements DownloadsService {
+  @override
+  final syncBuffer = WaveformSyncBuffer();
+  @override
+  DownloadedLoudness? getWaveformDownload({required BaseItemId itemId}) => null;
+}
+
+class WaveformSyncBuffer extends Fake implements DownloadsSyncService {
+  @override
+  void storeWaveform(int isarId, List<double> samples) {}
+}
+
 /// The waveform of [_trackId], with [api] as the server.
 Future<List<double>?> _waveformFrom(FixtureApi api) async {
   GetIt.instance.registerSingleton<JellyfinApiHelper>(api);
+  GetIt.instance.registerSingleton<DownloadsService>(WaveformDownloads());
   addTearDown(GetIt.instance.reset);
   final container = ProviderContainer(
     overrides: [
