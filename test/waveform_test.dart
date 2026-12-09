@@ -16,6 +16,7 @@ import 'package:finamp/screens/player_screen.dart';
 import 'package:finamp/services/current_album_image_provider.dart' as artwork;
 import 'package:finamp/services/current_track_metadata_provider.dart';
 import 'package:finamp/services/downloads_service.dart';
+import 'package:finamp/services/downloads_service_backend.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/jellyfin_api_helper.dart';
@@ -73,9 +74,24 @@ FinampSettings fixtureSettings({bool isOffline = false}) => FinampSettings(
   isOffline: isOffline,
 );
 
+/// Downloads with no waveform stored, which fail to store one: the waveform
+/// shows all the same.
+class WaveformDownloads extends Fake implements DownloadsService {
+  @override
+  final syncBuffer = WaveformSyncBuffer();
+  @override
+  DownloadedLoudness? getWaveformDownload({required BaseItemId itemId}) => null;
+}
+
+class WaveformSyncBuffer extends Fake implements DownloadsSyncService {
+  @override
+  void storeWaveform(int isarId, List<double> samples) => throw StateError('fixture: the store failed');
+}
+
 /// The providers, with [api] as the server.
 Future<ProviderContainer> _providers(FixtureApi api) async {
   GetIt.instance.registerSingleton<JellyfinApiHelper>(api);
+  GetIt.instance.registerSingleton<DownloadsService>(WaveformDownloads());
   addTearDown(GetIt.instance.reset);
   final container = ProviderContainer(
     overrides: [
@@ -212,6 +228,11 @@ void main() {
       expect(await waveform.read(), hasPlugin ? fixtureWaveform : isNull);
     });
   }
+
+  test('shows a waveform that the downloads fail to store', () async {
+    final container = await _providers(FixtureApi());
+    expect(await container.listen(waveformProvider(_trackId).future, (_, _) {}).read(), fixtureWaveform);
+  });
 
   test('a staircase 0, 3, 6, 10, 15, 20 and 30 dB below the reference falls by the bands', () {
     // One point per sample; each step away from its edges' loudness window.
