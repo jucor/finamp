@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:chopper/chopper.dart';
+import 'package:finamp/components/PlayerScreen/progress_waveform.dart';
 import 'package:finamp/models/finamp_models.dart';
 import 'package:finamp/models/jellyfin_models.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
@@ -76,6 +80,16 @@ Future<ProviderContainer> _providers(FixtureApi api) async {
   return container;
 }
 
+/// Pink noise at set levels (ffmpeg's anoisesrc, c=pink, at -14 LUFS for
+/// 0 dB), measured as the plugin serves it: ffmpeg's ebur128 momentary
+/// loudness every 0.1 s, one decimal, -70 for silence. A staircase, 10 s at
+/// each of 0, -3, -6, -10, -15, -20 and -30 dB then 5 s of silence, and 10 s
+/// of silence.
+final _fixtures = (jsonDecode(File('test/waveform_loudness_fixtures.json').readAsStringSync()) as Map<String, dynamic>)
+    .map(
+      (name, samples) => MapEntry(name, [for (final sample in samples as List<dynamic>) (sample as num).toDouble()]),
+    );
+
 void main() {
   // 404 is no plugin; a failing server or proxy tells nothing.
   for (final (int status, String body, bool? hasPlugin) in [
@@ -104,4 +118,16 @@ void main() {
       expect(api.requested, hasPlugin ? [_trackId] : isEmpty);
     });
   }
+
+  test('a staircase 0, 3, 6, 10, 15, 20 and 30 dB below the reference falls by the bands', () {
+    // One point per sample; each step away from its edges' loudness window.
+    final heights = waveformHeights(_fixtures['staircase']!, 750);
+    for (final (step, height) in [(0, 1.0), (1, 0.75), (2, 0.575), (3, 0.375), (4, 0.2), (5, 0.075), (6, 0.0)]) {
+      expect(heights.sublist(step * 100 + 10, step * 100 + 90), everyElement(closeTo(height, 0.05)), reason: '$step');
+    }
+  });
+
+  test('a silent track draws only the centre line', () {
+    expect(waveformHeights(_fixtures['silence']!, 151), everyElement(0.0));
+  });
 }
