@@ -9,6 +9,7 @@ import 'package:finamp/models/jellyfin_models.dart';
 import 'package:finamp/models/theme_mode_adapter.dart';
 import 'package:finamp/services/downloads_service.dart';
 import 'package:finamp/services/downloads_service_backend.dart';
+import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/jellyfin_api_helper.dart';
 import 'package:finamp/services/network_manager.dart';
@@ -34,6 +35,11 @@ class FixtureDownloads extends Fake implements DownloadsService {
   @override
   void updateItemState(DownloadItem item, DownloadItemState newState, {bool alwaysPut = false}) =>
       GetIt.instance<Isar>().downloadItems.putSync(item..state = newState);
+  @override
+  late final DownloadsSyncService syncBuffer;
+  @override
+  DownloadedLoudness? getWaveformDownload({required BaseItemId itemId}) =>
+      GetIt.instance<Isar>().downloadedLoudness.getSync(DownloadStub.getHash(itemId.raw, DownloadItemType.track));
 }
 
 /// The Isar library the app ships for this desktop, if any: Finamp has no
@@ -113,6 +119,8 @@ void main() {
       ..registerSingleton<ProviderContainer>(container);
     downloads = FixtureDownloads();
     sync = DownloadsSyncService(downloads);
+    downloads.syncBuffer = sync;
+    GetIt.instance.registerSingleton<DownloadsService>(downloads);
   });
 
   tearDown(GetIt.instance.reset);
@@ -141,5 +149,20 @@ void main() {
     final downloaded = track('downloaded-without-the-plugin');
     await sync.downloadWaveform(downloaded.isarId, BaseItemId(downloaded.id));
     expect(api.requested, isEmpty);
+  });
+
+  test('an old download keeps the waveform it streams, for offline; a track not downloaded keeps none', () async {
+    final downloaded = track('downloaded-before-the-plugin');
+    for (final id in [downloaded.id, 'streamed-track']) {
+      expect(await container.listen(waveformProvider(BaseItemId(id)).future, (_, _) {}).read(), fixtureWaveform);
+    }
+    expect(isar.downloadedLoudness.where().isarIdProperty().findAllSync(), [downloaded.isarId]);
+    FinampSetters.setIsOffline(true);
+    container.invalidate(waveformProvider(BaseItemId(downloaded.id)));
+    expect(
+      await container.listen(waveformProvider(BaseItemId(downloaded.id)).future, (_, _) {}).read(),
+      fixtureWaveform,
+    );
+    expect(api.requested, [downloaded.id, 'streamed-track']);
   });
 }
