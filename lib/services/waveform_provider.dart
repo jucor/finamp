@@ -1,5 +1,7 @@
+import 'package:finamp/models/finamp_models.dart';
 import 'package:finamp/models/jellyfin_models.dart';
 import 'package:finamp/services/current_track_metadata_provider.dart';
+import 'package:finamp/services/downloads_service.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/jellyfin_api_helper.dart';
@@ -53,9 +55,16 @@ final waveformPluginProvider = FutureProvider<bool>((ref) async {
   return ref.watch(_waveformPluginAnswerProvider(address).selectAsync((hasPlugin) => hasPlugin ?? false));
 });
 
-/// The waveform of a track from the server's Waveform plugin, or null.
+/// The waveform of a track, stored with its download or from the server's
+/// Waveform plugin, or null if there is none.
 final waveformProvider = FutureProvider.autoDispose.family<List<double>?, BaseItemId>((ref, itemId) async {
   try {
+    final downloads = GetIt.instance<DownloadsService>();
+    // Stored with a download, which saves a request online too.
+    final downloaded = downloads.getWaveformDownload(itemId: itemId)?.samples;
+    if ((downloaded?.length ?? 0) > 1) {
+      return downloaded;
+    }
     if (ref.watch(finampSettingsProvider.isOffline)) {
       return null;
     }
@@ -63,7 +72,16 @@ final waveformProvider = FutureProvider.autoDispose.family<List<double>?, BaseIt
       return null;
     }
 
-    return await GetIt.instance<JellyfinApiHelper>().getWaveformLoudness(itemId: itemId).timeout(WaveformFetch.timeout);
+    final waveform = await GetIt.instance<JellyfinApiHelper>()
+        .getWaveformLoudness(itemId: itemId)
+        .timeout(WaveformFetch.timeout);
+    // A track downloaded without its waveform keeps it for offline.
+    try {
+      downloads.syncBuffer.storeWaveform(DownloadStub.getHash(itemId.raw, DownloadItemType.track), waveform);
+    } catch (e) {
+      _waveformLogger.warning("Could not store the waveform of $itemId: $e");
+    }
+    return waveform;
   } catch (e) {
     _waveformLogger.fine("No waveform for $itemId: $e");
     return null;
