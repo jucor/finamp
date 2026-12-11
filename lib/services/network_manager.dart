@@ -78,6 +78,10 @@ Future<void> startNetworkAutomation() async {
     // from mobile data to Wi-Fi where the selected URL may not change.
     if (state != FinampConnectivityState.none) {
       _schedulePlayOnReconnect();
+      // Once settled, the waveforms that waited, for Wi-Fi say, are fetched.
+      if (!value.isLoading) {
+        unawaited(GetIt.instance<DownloadsService>().syncBuffer.downloadMissingWaveforms());
+      }
     }
   }, fireImmediately: true);
 }
