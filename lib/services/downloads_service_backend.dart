@@ -1710,13 +1710,13 @@ class DownloadsSyncService {
 
   /// Stores [samples] as the waveform of the track [isarId], if downloaded.
   void storeWaveform(int isarId, List<double> samples) {
-    _isar.writeTxnSync(() {
-      // It may have been deleted while its waveform was fetched.
-      if ((_isar.downloadItems.getSync(isarId)?.state ?? DownloadItemState.notDownloaded) !=
-          DownloadItemState.notDownloaded) {
-        _isar.downloadedLoudness.putSync(DownloadedLoudness(isarId: isarId, samples: samples));
-      }
-    });
+    // No write for a track not downloaded, like most streamed tracks, or
+    // deleted while its waveform was fetched.
+    if ((_isar.downloadItems.getSync(isarId)?.state ?? DownloadItemState.notDownloaded) ==
+        DownloadItemState.notDownloaded) {
+      return;
+    }
+    _isar.writeTxnSync(() => _isar.downloadedLoudness.putSync(DownloadedLoudness(isarId: isarId, samples: samples)));
   }
 
   /// Whether waveforms can be downloaded now: online, the providers set up,
