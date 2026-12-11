@@ -2806,6 +2806,18 @@ class DownloadedLyrics {
   LyricDto? _lyricDtoCached;
 }
 
+/// The loudness of a downloaded track, kept for its waveform offline.
+@collection
+class DownloadedLoudness {
+  DownloadedLoudness({required this.isarId, required this.samples});
+
+  /// The integer ID used as a database key by Isar, the same as the track's.
+  final Id isarId;
+
+  /// The loudness of each 0.1 s of the track, in LUFS.
+  final List<float> samples;
+}
+
 @HiveType(typeId: 67)
 enum PlaybackSpeedVisibility {
   @HiveField(0)
